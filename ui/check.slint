@@ -1,0 +1,31 @@
+import { Theme } from "theme.slint";
+import { FocusRing } from "widgets.slint";
+
+// 畫出來的小方框＋文字
+export component Check inherits Rectangle {
+    in property <string> label;
+    in property <bool> checked;
+    callback toggled();
+    height: 28px;
+    min-width: text.preferred-width + 30px;
+    border-radius: 4px;
+    background: touch.pressed ? Theme.fg.with-alpha(0.12) : touch.has-hover ? Theme.fg.with-alpha(0.07) : transparent;
+    box := Rectangle {
+        x: 4px; y: (parent.height - self.height) / 2; width: 14px; height: 14px; border-radius: 3px;
+        border-width: 1px; border-color: root.checked ? Theme.primary : Theme.muted-fg;
+        background: root.checked ? Theme.primary : transparent;
+        if root.checked: Path {
+            width: parent.width; height: parent.height;
+            viewbox-width: 14; viewbox-height: 14;
+            commands: "M 3 7.5 L 6 10.5 L 11 4.5";
+            stroke: Theme.card; stroke-width: 2px; fill: transparent;
+        }
+    }
+    text := Text { x: 26px; width: parent.width - self.x - 4px; height: parent.height; text: root.label; color: Theme.fg; font-size: 13px; vertical-alignment: center; overflow: elide; }
+    touch := TouchArea { clicked => { root.toggled(); } }
+    focus := FocusScope {
+        width: 0px; focus-on-click: false;
+        key-pressed(e) => { if (e.text == Key.Return || e.text == " ") { root.toggled(); return accept; } reject }
+    }
+    FocusRing { width: root.width; shown: focus.has-focus; border-radius: 4px; }
+}

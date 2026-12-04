@@ -1,0 +1,113 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: ko\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "拖進 .md 或 .json 檔，或按 Ctrl+O 開啟"
+msgstr ".md 또는 .json 파일을 끌어 놓거나 Ctrl+O로 열기"
+
+msgid "開啟檔案"
+msgstr "파일 열기"
+
+msgid "複製鍵"
+msgstr "키 복사"
+
+msgid "複製值"
+msgstr "값 복사"
+
+msgid "複製整個節點"
+msgstr "노드 전체 복사"
+
+msgid "複製路徑"
+msgstr "경로 복사"
+
+msgid "展開／收合這個節點"
+msgstr "이 노드 펼치기/접기"
+
+msgid "連子節點全部展開"
+msgstr "하위 노드까지 모두 펼치기"
+
+msgid "全部收合到這一層"
+msgstr "이 수준까지 모두 접기"
+
+msgid "在右側開啟"
+msgstr "오른쪽에서 열기"
+
+msgid "在右側開原文"
+msgstr "오른쪽에서 원문 열기"
+
+msgid "在新視窗開啟"
+msgstr "새 창에서 열기"
+
+msgid "開啟所在資料夾"
+msgstr "포함 폴더 열기"
+
+msgid "複製檔案路徑"
+msgstr "파일 경로 복사"
+
+msgid "全部展開"
+msgstr "모두 펼치기"
+
+msgid "全部收合"
+msgstr "모두 접기"
+
+msgid "展開到"
+msgstr "단계"
+
+msgid "格式化"
+msgstr "서식"
+
+msgid "原文＋樹"
+msgstr "원문＋트리"
+
+msgid "原文"
+msgstr "원문"
+
+msgid "複製全部"
+msgstr "모두 복사"
+
+msgid "解析中…"
+msgstr "분석 중…"
+
+msgid "這個檔案不是正確的 JSON"
+msgstr "올바른 JSON 파일이 아닙니다"
+
+msgid "搜尋"
+msgstr "검색"
+
+msgid "只顯示命中"
+msgstr "일치만"
+
+msgid "語言"
+msgstr "언어"
+
+msgid "閱讀設定"
+msgstr "읽기 설정"
+
+msgid "襯線"
+msgstr "명조"
+
+msgid "無襯線"
+msgstr "고딕"
+
+msgid "字級"
+msgstr "글자 크기"
+
+msgid "行距"
+msgstr "줄 간격"
+
+msgid "啟動"
+msgstr "시작"
+
+msgid "關閉後留在背景（下次瞬間開）"
+msgstr "닫아도 백그라운드에 유지"
+
+msgid "登入 Windows 時在背景啟動"
+msgstr "Windows 로그인 시 백그라운드로 시작"
+
+msgid "加入「開啟方式」清單"
+msgstr "‘연결 프로그램’ 목록에 추가"
+
+msgid "標示差異"
+msgstr "차이 표시"

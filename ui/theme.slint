@@ -1,0 +1,35 @@
+import { Palette } from "std-widgets.slint";
+export global Theme {
+    // -1 跟系統、0 白日、1 黑夜。dark 是算出來的，第一次畫面就跟系統一致（不會先白一下）
+    in-out property <int> choice: -1;
+    out property <bool> dark: choice < 0 ? Palette.color-scheme == ColorScheme.dark : choice == 1;
+    out property <color> bg: dark ? #171717 : #F3EFE6;
+    out property <color> fg: dark ? #E8E4DA : #35322C;
+    out property <color> card: dark ? #1F1F1E : #FBF9F2;
+    out property <color> primary: dark ? #C89B6A : #A9714B;
+    out property <color> muted: dark ? #252524 : #EAE5D8;
+    out property <color> muted-fg: dark ? #9B968B : #8A857A;
+    out property <color> border: dark ? #FFFFFF1C : #E0DAC9;
+    out property <color> selection: primary.with-alpha(0.28);
+    out property <color> accent: dark ? #2A2A29 : #EFE9DB;
+    out property <color> pressed: dark ? #353534 : #E4DCCA;
+    out property <color> secondary: dark ? #262625 : #ECE7DA;
+    // 調色盤
+    out property <color> olive: dark ? #A3AE7A : #7E8A57;
+    out property <color> amber: dark ? #D3A752 : #A67A22;
+    out property <color> plum: dark ? #B98AA4 : #96637E;
+    out property <color> stone: #8D8A82;
+    out property <color> rose: #B96A5E;
+    out property <color> sage: #7F9B8A;
+    in-out property <string> sans: "Noto Sans CJK TC";
+    in-out property <string> serif: "Noto Serif CJK TC";
+    in-out property <string> mono: "DejaVu Sans Mono";
+    // 介面字型（空的＝系統預設）、這個語言的按鈕字比繁中寬多少
+    in-out property <string> ui-font;
+    in-out property <float> label-scale: 1;
+    in-out property <bool> use-serif: true;
+    out property <string> reading-font: use-serif ? serif : sans;
+    in-out property <length> reading-size: 15px;
+    in-out property <float> reading-lh: 1.7;
+    out property <length> radius: 8px;
+}

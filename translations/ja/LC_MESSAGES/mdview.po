@@ -1,0 +1,113 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: ja\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "拖進 .md 或 .json 檔，或按 Ctrl+O 開啟"
+msgstr ".md か .json ファイルをドロップするか、Ctrl+O で開く"
+
+msgid "開啟檔案"
+msgstr "ファイルを開く"
+
+msgid "複製鍵"
+msgstr "キーをコピー"
+
+msgid "複製值"
+msgstr "値をコピー"
+
+msgid "複製整個節點"
+msgstr "ノード全体をコピー"
+
+msgid "複製路徑"
+msgstr "パスをコピー"
+
+msgid "展開／收合這個節點"
+msgstr "このノードを展開／折りたたむ"
+
+msgid "連子節點全部展開"
+msgstr "子ノードもすべて展開"
+
+msgid "全部收合到這一層"
+msgstr "この階層まですべて折りたたむ"
+
+msgid "在右側開啟"
+msgstr "右側で開く"
+
+msgid "在右側開原文"
+msgstr "右側で原文を開く"
+
+msgid "在新視窗開啟"
+msgstr "新しいウィンドウで開く"
+
+msgid "開啟所在資料夾"
+msgstr "保存先フォルダーを開く"
+
+msgid "複製檔案路徑"
+msgstr "ファイルのパスをコピー"
+
+msgid "全部展開"
+msgstr "すべて展開"
+
+msgid "全部收合"
+msgstr "すべて閉じる"
+
+msgid "展開到"
+msgstr "階層"
+
+msgid "格式化"
+msgstr "整形"
+
+msgid "原文＋樹"
+msgstr "原文＋ツリー"
+
+msgid "原文"
+msgstr "原文"
+
+msgid "複製全部"
+msgstr "すべてコピー"
+
+msgid "解析中…"
+msgstr "解析中…"
+
+msgid "這個檔案不是正確的 JSON"
+msgstr "このファイルは正しい JSON ではありません"
+
+msgid "搜尋"
+msgstr "検索"
+
+msgid "只顯示命中"
+msgstr "一致のみ"
+
+msgid "語言"
+msgstr "言語"
+
+msgid "閱讀設定"
+msgstr "表示設定"
+
+msgid "襯線"
+msgstr "明朝体"
+
+msgid "無襯線"
+msgstr "ゴシック体"
+
+msgid "字級"
+msgstr "文字サイズ"
+
+msgid "行距"
+msgstr "行間"
+
+msgid "啟動"
+msgstr "起動"
+
+msgid "關閉後留在背景（下次瞬間開）"
+msgstr "閉じても常駐する（次回すぐ開く）"
+
+msgid "登入 Windows 時在背景啟動"
+msgstr "サインイン時にバックグラウンドで起動"
+
+msgid "加入「開啟方式」清單"
+msgstr "「プログラムから開く」に追加"
+
+msgid "標示差異"
+msgstr "差分表示"

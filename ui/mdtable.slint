@@ -1,0 +1,119 @@
+// Markdown 表格。
+// 欄寬由 Rust 算好「最小」與「理想」（單位 em，中文算整個字寬），這裡每一列用同樣的限制排版，所以各列的欄會自動對齊：
+// 空間夠就依理想寬度按比例放大，不夠就從理想寬度往最小寬度壓（長句在格子裡換行）；連最小寬度都放不下時，表格自己橫向捲動，不撐寬外面。
+import { Theme } from "theme.slint";
+
+// align：0 靠左、1 置中、2 靠右（照 Markdown 的 :--- 、:---: 、---:）
+export struct MdCell { rich: styled-text, align: int, plain: string }
+export struct MdRow { head: bool, cells: [MdCell] }
+export struct MdCol { min: float, pref: float }
+
+export component MdTable inherits Rectangle {
+    in property <[MdRow]> rows;
+    in property <[MdCol]> cols;
+    // 所有欄的最小寬度加總（em）
+    in property <float> min-em;
+    in property <length> font-size: 14px;
+    // 內容縮放（Zoom.factor）：內距、細線乘上它；字級由呼叫端算好傳進來
+    in property <float> zoom: 1.0;
+    // 文章內搜尋：這張表格裡有結果（左邊一條細線；格子裡的字不能標底色）
+    in property <bool> hit: false;
+    callback link-clicked(string);
+    property <length> pad: 10px * root.zoom;
+    property <length> min-total: root.min-em * root.font-size + root.cols.length * 2 * root.pad;
+    property <length> view-w: max(root.width, root.min-total);
+    property <bool> overflow: root.min-total > root.width + 1px;
+    preferred-height: fl.height + (root.overflow ? 10px * root.zoom : 0px);
+    min-height: self.preferred-height;
+    if root.hit: Rectangle { x: -14px * root.zoom; width: 3px * root.zoom; height: parent.height; border-radius: 1px; background: Theme.primary.with-alpha(0.55); }
+    fl := Flickable {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: tbl.preferred-height + 2px * root.zoom;
+        content-width: root.view-w;
+        content-height: self.height;
+        interactive: false;
+        // 外框與圓角：用蓋在最上層的空框畫，裡面的格子才不會蓋掉圓角
+        tbl := VerticalLayout {
+            x: 0;
+            y: 1px * root.zoom;
+            width: root.view-w;
+            for row in root.rows: Rectangle {
+                background: row.head ? Theme.muted : transparent;
+                HorizontalLayout {
+                    for cell[ci] in row.cells: Rectangle {
+                        min-width: root.cols[ci].min * root.font-size + 2 * root.pad;
+                        preferred-width: root.cols[ci].pref * root.font-size + 2 * root.pad;
+                        horizontal-stretch: root.cols[ci].pref;
+                        // 高度用文字「在這個寬度下」的實際高度（不靠版面自己猜），換行後才不會被截掉或留一大塊空白
+                        min-height: st.preferred-height + 14px * root.zoom;
+                        // 拖曳選取：底下墊文字透明的唯讀 TextInput（做法見 preview.slint 的 RichText）
+                        TextInput {
+                            x: root.pad;
+                            y: 7px * root.zoom;
+                            width: parent.width - 2 * root.pad;
+                            height: st.preferred-height;
+                            text: cell.plain;
+                            read-only: true;
+                            single-line: false;
+                            wrap: word-wrap;
+                            font-size: root.font-size;
+                            font-family: Theme.sans;
+                            font-weight: row.head ? 700 : 400;
+                            horizontal-alignment: cell.align == 1 ? center : cell.align == 2 ? right : left;
+                            color: transparent;
+                            selection-background-color: Theme.selection;
+                            selection-foreground-color: transparent;
+                            text-cursor-width: 0px;
+                        }
+                        st := StyledText {
+                            x: root.pad;
+                            y: 7px * root.zoom;
+                            width: parent.width - 2 * root.pad;
+                            text: cell.rich;
+                            default-color: Theme.fg;
+                            default-font-size: root.font-size;
+                            default-font-family: Theme.sans;
+                            link-color: Theme.primary;
+                            horizontal-alignment: cell.align == 1 ? center : cell.align == 2 ? right : left;
+                            link-clicked(l) => { root.link-clicked(l); }
+                        }
+                    }
+                }
+                // 列與列之間的細線（表頭下面稍深）
+                Rectangle { y: parent.height - 1px; height: 1px; background: row.head ? Theme.muted-fg.with-alpha(0.45) : Theme.border; }
+            }
+        }
+    }
+    Rectangle {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: fl.height;
+        border-width: 1px;
+        border-color: Theme.border;
+        border-radius: 3px;
+    }
+    // 超寬時的橫向捲軸（可拖曳；也可以用觸控板或 Shift＋滾輪橫向捲動）
+    if root.overflow: Rectangle {
+        property <length> track: root.width - 4px;
+        x: 2px + (-fl.content-x / root.view-w) * self.track;
+        y: fl.height + 3px;
+        width: max(32px, root.width / root.view-w * self.track);
+        height: 5px;
+        border-radius: 3px;
+        background: drag.has-hover || drag.pressed ? Theme.muted-fg : Theme.muted-fg.with-alpha(0.45);
+        drag := TouchArea {
+            property <length> start-x;
+            pointer-event(e) => {
+                if (e.kind == PointerEventKind.down) { self.start-x = fl.content-x; }
+            }
+            moved => {
+                if (self.pressed) {
+                    fl.content-x = clamp(self.start-x - (self.mouse-x - self.pressed-x) * root.view-w / root.width, root.width - root.view-w, 0px);
+                }
+            }
+        }
+    }
+}

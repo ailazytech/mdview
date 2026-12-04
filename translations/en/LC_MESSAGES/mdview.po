@@ -1,0 +1,113 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: en\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "拖進 .md 或 .json 檔，或按 Ctrl+O 開啟"
+msgstr "Drop a .md or .json file here, or press Ctrl+O"
+
+msgid "開啟檔案"
+msgstr "Open file"
+
+msgid "複製鍵"
+msgstr "Copy key"
+
+msgid "複製值"
+msgstr "Copy value"
+
+msgid "複製整個節點"
+msgstr "Copy node"
+
+msgid "複製路徑"
+msgstr "Copy path"
+
+msgid "展開／收合這個節點"
+msgstr "Expand/collapse node"
+
+msgid "連子節點全部展開"
+msgstr "Expand with all children"
+
+msgid "全部收合到這一層"
+msgstr "Collapse all at this level"
+
+msgid "在右側開啟"
+msgstr "Open to the side"
+
+msgid "在右側開原文"
+msgstr "Open source to the side"
+
+msgid "在新視窗開啟"
+msgstr "Open in new window"
+
+msgid "開啟所在資料夾"
+msgstr "Open containing folder"
+
+msgid "複製檔案路徑"
+msgstr "Copy file path"
+
+msgid "全部展開"
+msgstr "Expand all"
+
+msgid "全部收合"
+msgstr "Collapse all"
+
+msgid "展開到"
+msgstr "Depth"
+
+msgid "格式化"
+msgstr "Format"
+
+msgid "原文＋樹"
+msgstr "Source + tree"
+
+msgid "原文"
+msgstr "Source"
+
+msgid "複製全部"
+msgstr "Copy all"
+
+msgid "解析中…"
+msgstr "Parsing…"
+
+msgid "這個檔案不是正確的 JSON"
+msgstr "This file is not valid JSON"
+
+msgid "搜尋"
+msgstr "Search"
+
+msgid "只顯示命中"
+msgstr "Matches only"
+
+msgid "語言"
+msgstr "Language"
+
+msgid "閱讀設定"
+msgstr "Reading settings"
+
+msgid "襯線"
+msgstr "Serif"
+
+msgid "無襯線"
+msgstr "Sans-serif"
+
+msgid "字級"
+msgstr "Font size"
+
+msgid "行距"
+msgstr "Line spacing"
+
+msgid "啟動"
+msgstr "Startup"
+
+msgid "關閉後留在背景（下次瞬間開）"
+msgstr "Keep running after closing"
+
+msgid "登入 Windows 時在背景啟動"
+msgstr "Start in background at sign-in"
+
+msgid "加入「開啟方式」清單"
+msgstr "Add to “Open with” list"
+
+msgid "標示差異"
+msgstr "Show diff"

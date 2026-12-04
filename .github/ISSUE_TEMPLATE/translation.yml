@@ -1,0 +1,42 @@
+name: Translation / 翻譯
+description: A wrong or awkward translation, a missing string, or a new language / 翻錯、不通順、缺字，或想加新語言
+labels: [i18n]
+body:
+  - type: dropdown
+    id: language
+    attributes:
+      label: Language / 語言
+      options:
+        - English
+        - 繁體中文
+        - 日本語
+        - 한국어
+        - New language / 新語言
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where / 在哪裡
+      options:
+        - Interface / 介面（translations/*.po）
+        - Messages / 訊息（src/i18n.rs）
+        - README / Docs / 文件
+    validations:
+      required: true
+  - type: textarea
+    id: strings
+    attributes:
+      label: Current text and suggestion / 現在的字和建議的字
+      description: Screenshots welcome. The full table is in docs/i18n.md. / 可以附截圖，完整對照表在 docs/i18n.md。
+      placeholder: |
+        Now / 現在: …
+        Suggested / 建議: …
+    validations:
+      required: true
+  - type: checkboxes
+    id: pr
+    attributes:
+      label: Will you open a PR? / 要自己送 PR 嗎
+      options:
+        - label: I can open a PR (see CONTRIBUTING) / 我可以送 PR（見 CONTRIBUTING）

@@ -1,0 +1,184 @@
+// JSON 分頁：上面一條細工具列，下面只畫看得到的列
+import { ListView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { TextButton } from "widgets.slint";
+
+export struct JsonRow {
+    depth: int,
+    key: string,
+    value: string,
+    // 0 物件、1 陣列、2 字串、3 數字、4 true／false、5 null、-1 原文的一行
+    kind: int,
+    // 0 沒有、1 收合、2 展開
+    arrow: int,
+    index: bool,
+    // 搜尋命中：標好螢光的鍵（含冒號）、值
+    key-hit: bool,
+    value-hit: bool,
+    key-mark: styled-text,
+    value-mark: styled-text,
+    // 原文的行號（太長的行切出來的後段是空的）
+    num: string,
+    // 整列淡底：0 沒有、1 對應到另一欄選的節點、2 值不同、3 只有右邊有、4 只有左邊有
+    tint: int,
+    // 收合著、裡面有差異
+    dot: bool,
+}
+
+// 不換行的標色文字：給很寬的框，外面裁掉
+component Marked inherits Rectangle {
+    in property <styled-text> text;
+    in property <color> ink;
+    in property <length> font-size;
+    clip: true;
+    StyledText { x: 0; y: (parent.height - self.preferred-height) / 2; width: 8000px; height: self.preferred-height; text: root.text; default-color: root.ink; default-font-size: root.font-size; default-font-family: Theme.mono; }
+}
+
+component ToolButton inherits TextButton {
+    height: 24px;
+    label-size: 12px;
+}
+
+component Row inherits Rectangle {
+    in property <JsonRow> line;
+    in property <bool> current;
+    in property <length> font-size;
+    in property <length> gutter;
+    in property <length> char-w;
+    callback raw-pressed(float);
+    callback pressed-left(bool);
+    callback pressed-right(length, length);
+    property <length> step: root.font-size * 1.25;
+    property <length> left: 8px + root.line.depth * root.step;
+    background: root.current ? Theme.accent : touch.has-hover && root.line.kind >= 0 ? Theme.accent.with-alpha(0.5) : transparent;
+    if root.line.tint > 0: Rectangle {
+        background: root.line.tint == 1 ? Theme.primary.with-alpha(0.14) : root.line.tint == 2 ? Theme.amber.with-alpha(root.current ? 0.36 : 0.22) : root.line.tint == 3 ? Theme.olive.with-alpha(root.current ? 0.36 : 0.22) : Theme.rose.with-alpha(root.current ? 0.36 : 0.22);
+    }
+    if root.line.dot: Rectangle { x: root.left - 6px; y: (parent.height - self.height) / 2; width: 5px; height: 5px; border-radius: 2.5px; background: Theme.amber; }
+    touch := TouchArea {
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.up && e.button == PointerEventButton.left && self.has-hover) {
+                if (root.line.kind < 0) { root.raw-pressed((self.mouse-x - root.gutter) / root.char-w); } else { root.pressed-left(e.modifiers.alt); }
+            }
+            if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right && root.line.kind >= 0) { root.pressed-right(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y); }
+        }
+    }
+    if root.line.kind < 0: Text {
+        x: 0; height: parent.height; width: root.gutter - 12px;
+        text: root.line.num; font-family: Theme.mono; font-size: root.font-size; color: Theme.muted-fg; horizontal-alignment: right; vertical-alignment: center;
+    }
+    if root.line.kind < 0 && root.line.value-hit: Marked { x: root.gutter; width: max(0px, parent.width - self.x - 8px); text: root.line.value-mark; ink: Theme.fg; font-size: root.font-size; }
+    if root.line.kind < 0 && !root.line.value-hit: Text {
+        x: root.gutter; height: parent.height; width: max(0px, parent.width - self.x - 8px);
+        text: root.line.value; font-family: Theme.mono; font-size: root.font-size; color: Theme.fg; vertical-alignment: center; overflow: elide;
+    }
+    if root.line.arrow > 0: Image {
+        x: root.left; y: (parent.height - self.height) / 2; width: root.font-size; height: self.width;
+        source: root.line.arrow == 2 ? @image-url("icons/chevron-down.svg") : @image-url("icons/chevron-right.svg");
+        colorize: Theme.muted-fg;
+    }
+    if root.line.kind >= 0: Rectangle {
+        x: root.left + root.step; width: max(0px, parent.width - self.x - 8px);
+        key := Text {
+            x: 0; height: parent.height; width: root.line.key == "" ? 0px : min(self.preferred-width, parent.width);
+            text: root.line.key == "" ? "" : root.line.key + ":"; font-family: Theme.mono; font-size: root.font-size;
+            color: root.line.index ? Theme.muted-fg : Theme.primary; vertical-alignment: center; overflow: elide;
+            visible: !root.line.key-hit;
+        }
+        if root.line.key-hit: Marked { x: 0; width: key.width + 2px; text: root.line.key-mark; ink: Theme.primary; font-size: root.font-size; }
+        if root.line.value-hit: Marked {
+            x: key.width + (root.line.key == "" ? 0px : root.font-size * 0.6); width: max(0px, parent.width - self.x); text: root.line.value-mark; font-size: root.font-size;
+            ink: root.line.kind == 2 ? Theme.olive : root.line.kind == 3 ? Theme.amber : root.line.kind == 4 ? Theme.plum : Theme.stone;
+        }
+        if !root.line.value-hit: Text {
+            x: key.width + (root.line.key == "" ? 0px : root.font-size * 0.6); height: parent.height; width: max(0px, parent.width - self.x);
+            text: root.line.value; font-family: Theme.mono; font-size: root.font-size; vertical-alignment: center; overflow: elide;
+            color: root.line.kind == 2 ? Theme.olive : root.line.kind == 3 ? Theme.amber : root.line.kind == 4 ? Theme.plum : root.line.kind == 5 ? Theme.stone : Theme.muted-fg;
+        }
+    }
+}
+
+export component JsonView inherits Rectangle {
+    in property <[JsonRow]> rows;
+    in property <int> current: -1;
+    in property <bool> raw;
+    // 原文顯示的是格式化後的文字
+    in property <bool> formatted;
+    // 原文行號的位數
+    in property <int> digits;
+    // 背景工作中的提示
+    in property <string> note;
+    in property <bool> parsing;
+    in property <string> error;
+    in property <string> error-before;
+    in property <string> error-at;
+    in property <string> error-after;
+    in property <length> font-size;
+    in property <length> row-h;
+    in-out property <length> scroll <=> list.content-y;
+    out property <length> content-h: list.content-height;
+    out property <length> view-h: list.visible-height;
+    // 動作編號見 src/json/mod.rs 的 json_act
+    callback act(int, int);
+    callback raw-click(int, float);
+    callback menu(length, length);
+
+    // 等寬字一個半形字多寬
+    ruler := Text { visible: false; text: "0000000000"; font-family: Theme.mono; font-size: root.font-size; }
+    property <length> char-w: max(1px, ruler.preferred-width / 10);
+    property <length> gutter: root.char-w * max(2, root.digits) + 24px;
+
+    VerticalLayout {
+        Rectangle {
+            height: 32px;
+            HorizontalLayout {
+                padding-left: 8px; padding-right: 8px; padding-top: 4px; padding-bottom: 4px; spacing: 2px;
+                if !root.raw && root.width >= 300px * Theme.label-scale: ToolButton { label: @tr("全部展開"); clicked => { root.act(3, 0); } }
+                if !root.raw && root.width >= 380px * Theme.label-scale: ToolButton { label: @tr("全部收合"); clicked => { root.act(4, 0); } }
+                if !root.raw && root.width >= 640px * Theme.label-scale: Text { text: " " + @tr("展開到"); color: Theme.muted-fg; font-size: 12px; vertical-alignment: center; }
+                for n in !root.raw && root.width >= 560px * Theme.label-scale ? [1, 2, 3, 4, 5] : []: ToolButton { label: n; width: 22px; clicked => { root.act(5, n); } }
+                Rectangle { horizontal-stretch: 1; }
+                if root.raw: ToolButton { label: @tr("格式化"); active: root.formatted; clicked => { root.act(26, 0); } }
+                if root.width >= 460px * Theme.label-scale: ToolButton { label: @tr("原文＋樹"); clicked => { root.act(25, 0); } }
+                ToolButton { label: @tr("原文"); active: root.raw; clicked => { root.act(6, 0); } }
+                if root.width >= 330px * Theme.label-scale: ToolButton { label: @tr("複製全部"); clicked => { root.act(7, 0); } }
+            }
+            Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border; }
+        }
+        Rectangle {
+            vertical-stretch: 1; clip: true;
+            list := ListView {
+                vertical-scrollbar-policy: as-needed;
+                horizontal-scrollbar-policy: always-off;
+                mouse-drag-pan-enabled: false;
+                for row[i] in root.rows: Row {
+                    height: root.row-h;
+                    line: row; current: i == root.current; font-size: root.font-size; gutter: root.gutter; char-w: root.char-w;
+                    raw-pressed(cell) => { root.raw-click(i, cell); }
+                    pressed-left(alt) => { root.act(alt ? 2 : 1, i); }
+                    pressed-right(x, y) => { root.act(8, i); root.menu(x, y); }
+                }
+            }
+            if root.note != "": Text { text: root.note; color: Theme.muted-fg; horizontal-alignment: center; vertical-alignment: center; }
+            if root.parsing: Text { text: @tr("解析中…"); color: Theme.muted-fg; horizontal-alignment: center; vertical-alignment: center; }
+            if root.error != "": VerticalLayout {
+                padding: 24px; spacing: 8px; alignment: start;
+                Text { text: @tr("這個檔案不是正確的 JSON"); color: Theme.fg; font-size: 15px; font-weight: 700; }
+                Text { text: root.error; color: Theme.rose; font-size: 13px; wrap: word-wrap; }
+                if root.error-at != "": Rectangle {
+                    height: 36px; background: Theme.muted; border-radius: 6px; clip: true;
+                    HorizontalLayout {
+                        x: 12px; width: self.preferred-width; alignment: start;
+                        Text { text: root.error-before; font-family: Theme.mono; font-size: 13px; color: Theme.fg; vertical-alignment: center; }
+                        Rectangle {
+                            background: Theme.rose.with-alpha(0.35);
+                            width: at.preferred-width;
+                            at := Text { text: root.error-at; font-family: Theme.mono; font-size: 13px; color: Theme.fg; vertical-alignment: center; }
+                        }
+                        Text { text: root.error-after; font-family: Theme.mono; font-size: 13px; color: Theme.fg; vertical-alignment: center; }
+                    }
+                }
+            }
+        }
+    }
+}

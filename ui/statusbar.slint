@@ -1,0 +1,46 @@
+// 底下的狀態列：左邊路徑或訊息（路徑太長從中間省略），右邊縮放
+import { Theme } from "theme.slint";
+import { SmallButton, TextButton } from "widgets.slint";
+
+export component StatusBar inherits Rectangle {
+    // dir：路徑的資料夾部分或訊息（放不下時省略尾巴）；file：檔名（一定完整顯示）
+    in property <string> dir;
+    in property <string> file;
+    in property <float> zoom;
+    // 字數（md）或節點數（JSON）；空的就不顯示
+    in property <string> count;
+    out property <bool> count-hover: count-touch.has-hover;
+    callback zoom-step(int);
+    height: 24px;
+    background: Theme.muted;
+    Rectangle { y: 0; height: 1px; background: Theme.border; }
+    HorizontalLayout {
+        padding-left: 12px; padding-right: 8px; padding-top: 2px; padding-bottom: 2px; spacing: 4px;
+        Rectangle {
+            horizontal-stretch: 1; min-width: 0px; preferred-width: 0px; clip: true;
+            property <length> file-w: min(name.preferred-width, self.width);
+            head := Text {
+                x: 0; height: parent.height; width: min(self.preferred-width, parent.width - parent.file-w);
+                text: root.dir; color: Theme.muted-fg; font-size: 12px; vertical-alignment: center; overflow: elide;
+            }
+            name := Text {
+                x: head.width; height: parent.height; width: parent.file-w;
+                text: root.file; color: Theme.muted-fg; font-size: 12px; vertical-alignment: center; overflow: elide;
+            }
+        }
+        Rectangle {
+            width: root.count == "" ? 0px : counted.preferred-width + 12px;
+            clip: true;
+            counted := Text { text: root.count; color: Theme.muted-fg; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
+            count-touch := TouchArea { }
+        }
+        SmallButton { icon: @image-url("icons/minus.svg"); clicked => { root.zoom-step(-1); } }
+        Rectangle {
+            width: 40px; border-radius: 4px;
+            background: reset.pressed ? Theme.pressed : reset.has-hover ? Theme.accent : transparent;
+            Text { text: Math.round(root.zoom * 100) + "%"; color: Theme.muted-fg; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
+            reset := TouchArea { clicked => { root.zoom-step(0); } }
+        }
+        SmallButton { icon: @image-url("icons/plus.svg"); clicked => { root.zoom-step(1); } }
+    }
+}

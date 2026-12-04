@@ -1,0 +1,67 @@
+{
+  "version": 1,
+  "highlight_default": "yellow",
+  "palette": [
+    { "id": "red",    "name": "紅",   "save": "#d93b3b", "light": "#c92a2a", "dark": "#ff8787" },
+    { "id": "orange", "name": "橙",   "save": "#e8890c", "light": "#d9480f", "dark": "#ffa94d" },
+    { "id": "yellow", "name": "黃",   "save": "#e6b800", "light": "#a88700", "dark": "#ffd43b" },
+    { "id": "green",  "name": "綠",   "save": "#37a24b", "light": "#2f9e44", "dark": "#69db7c" },
+    { "id": "blue",   "name": "藍",   "save": "#1c7ed6", "light": "#1971c2", "dark": "#74c0fc" },
+    { "id": "purple", "name": "紫",   "save": "#8f5fd6", "light": "#7048e8", "dark": "#b197fc" },
+    { "id": "pink",   "name": "粉紅", "save": "#d6499b", "light": "#c2255c", "dark": "#faa2c1" },
+    { "id": "gray",   "name": "灰",   "save": "#868e96", "light": "#868e96", "dark": "#adb5bd" }
+  ],
+  "formats": [
+    {
+      "id": "underline",
+      "name": "底線",
+      "kind": "inline",
+      "write": { "open": "<ins>", "close": "</ins>" },
+      "read": [ { "tag": "ins" }, { "tag": "u" } ],
+      "paste": [ { "tag": "u" }, { "tag": "ins" }, { "tag": "span", "style": "text-decoration", "value": "underline" } ],
+      "toolbar": { "icon": "underline", "shortcut": "Ctrl+U", "tip": "底線" },
+      "degrade": "keep"
+    },
+    {
+      "id": "highlight",
+      "name": "螢光",
+      "kind": "inline",
+      "write": { "open": "<mark>", "close": "</mark>" },
+      "read": [ { "tag": "mark" }, { "tag": "span", "style": "background-color" }, { "mark": "==" } ],
+      "paste": [ { "tag": "mark" }, { "tag": "span", "style": "background-color" } ],
+      "toolbar": { "icon": "highlight", "tip": "螢光" },
+      "degrade": "plain"
+    },
+    {
+      "id": "color",
+      "name": "字色",
+      "kind": "inline",
+      "write": { "open": "<span style=\"color:{hex}\">", "close": "</span>", "param": "palette" },
+      "read": [ { "tag": "span", "style": "color" }, { "tag": "font", "attr": "color" } ],
+      "paste": [ { "tag": "span", "style": "color" }, { "tag": "font", "attr": "color" } ],
+      "toolbar": { "icon": "color", "tip": "字色" },
+      "degrade": "keep"
+    },
+    {
+      "id": "align",
+      "name": "對齊",
+      "kind": "paragraph",
+      "write": { "open": "<div align=\"{value}\">", "close": "</div>", "values": ["center", "right"] },
+      "read": [ { "tag": "div", "attr": "align" }, { "tag": "p", "attr": "align" } ],
+      "paste": [ { "tag": "div", "attr": "align" }, { "tag": "p", "attr": "align" }, { "tag": "div", "style": "text-align" } ],
+      "toolbar": { "icon": "align", "tip": "對齊" },
+      "degrade": "left"
+    },
+    {
+      "id": "merge",
+      "name": "合併儲存格",
+      "kind": "table",
+      "read": [
+        { "tag": "td", "attr": "colspan" }, { "tag": "td", "attr": "rowspan" },
+        { "tag": "th", "attr": "colspan" }, { "tag": "th", "attr": "rowspan" },
+        { "tag": "table" }
+      ],
+      "degrade": "grid"
+    }
+  ]
+}

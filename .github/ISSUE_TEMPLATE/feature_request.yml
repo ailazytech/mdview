@@ -1,0 +1,22 @@
+name: Feature request / 功能建議
+description: A new feature or improvement / 想要的新功能或改進
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem does it solve / 想解決什麼
+      description: Describe the situation first; it matters more than the exact solution. / 先說使用情境，比具體做法更重要。
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea / 想法
+  - type: checkboxes
+    id: principles
+    attributes:
+      label: Principles / 原則
+      options:
+        - label: I understand MD Viewer stays read-only, offline and fast to open / 我知道 MD 閱讀器維持只看不改、不連網、開得快
+          required: true

@@ -1,0 +1,46 @@
+name: Bug report / Bug 回報
+description: Something is broken / 哪裡壞掉了、跟預期不一樣
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened / 發生了什麼
+      description: What did you expect instead? Screenshots welcome. / 跟你預期的有什麼不同？可以附截圖。
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce / 重現步驟
+      placeholder: |
+        1. Open the attached sample.md
+        2. Press Ctrl+F and type …
+        3. …
+    validations:
+      required: true
+  - type: textarea
+    id: sample
+    attributes:
+      label: Sample file / 範例檔
+      description: A small .md or .json that shows the problem (drag it here — check it has nothing private). / 能重現問題的小檔案（拖進來即可，先確認沒有私人內容）
+  - type: input
+    id: version
+    attributes:
+      label: MD Viewer version / 版本
+      placeholder: "1.1.1"
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version and display scale / Windows 版本與螢幕縮放
+      placeholder: "Windows 11 24H2, 150%"
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: perf.log
+      description: "Last lines of %APPDATA%\mdview\perf.log, if it's about speed / 跟速度有關的話，附上 perf.log 的最後幾行"
+      render: text

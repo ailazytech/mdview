@@ -1,0 +1,40 @@
+// 流程圖（mermaid）照「實際顯示的像素」重畫（src/diagram/sharp.rs）。
+//
+// 軟體繪圖縮放點陣圖用的是「最近點取樣」：圖跟螢幕像素不是 1:1 就會掉像素（細的中文筆畫斷掉、發灰）。
+// 所以流程圖不再把一張固定 2 倍的圖拿去縮放，而是跟 Rust 要「正好這個大小」的圖：
+//   DiagramImage：整張圖（預覽、大圖檢視共用）；顯示的寬高、視窗的顯示比例都由 Rust 端換成實際像素
+//   DiagramView.region：大圖檢視放得很大、整張畫不下時，只畫看得見的那一塊（加一圈邊），平移時補畫
+// 重畫在背景執行緒做，畫好前先用手上最接近的舊圖頂著；畫好後 Rust 把 epoch 加一，讓用到的畫面重新問一次。
+
+export struct DvRegion { image: image, x: length, y: length, w: length, h: length }
+// 預覽裡的流程圖就地放大（diagrambox.slint）：倍率、內容左上角相對於框的位置（≤ 0）
+export struct DvZoom { z: float, x: length, y: length }
+// 滾輪的結果：accept＝圖吃掉了（false＝交給頁面捲動）、view＝圖變成這樣
+export struct DvWheel { accept: bool, view: DvZoom }
+
+export global DiagramView {
+    // 背景畫好一張新的點陣圖、或視窗的顯示比例變了就加一（只是讓下面兩個 callback 的結果重算）
+    in-out property <int> epoch;
+    // 大圖檢視現在開的是哪一張流程圖的原始碼（空字串＝一般圖片，不重畫）
+    in-out property <string> code;
+    // 原始碼、顯示的寬、高（邏輯像素）、epoch → 這個大小的點陣圖；沒有就回空圖
+    pure callback pick(string, length, length, int) -> image;
+    // 原始碼、整張圖放大後的寬、高、可見區域左上角（相對於圖）、可見區域寬、高、epoch → 只畫可見區塊的點陣圖和它的位置；整張畫得下就回空圖
+    pure callback region(string, length, length, length, length, length, length, int) -> DvRegion;
+    // 預覽裡的流程圖用滾輪就地放大縮小（判斷在 src/diagram/gesture.rs）：
+    // 現在的狀態、delta-x、delta-y、有沒有按 Shift、滑鼠在框裡的位置、框的寬高 → 要不要吃掉、新的狀態
+    callback wheel(DvZoom, length, length, bool, length, length, length, length) -> DvWheel;
+    // 拖曳：拖曳開始時的狀態、滑鼠移動了多少、框的寬高 → 新的狀態（不能拖出邊界）
+    pure callback drag(DvZoom, length, length, length, length) -> DvZoom;
+    // 頁面在捲（圖在畫面上的位置變了）：這一串滾輪交給頁面，不是縮放
+    callback page-moved();
+}
+
+// 流程圖的圖：`base` 是畫好的 2 倍圖（Rust 端還沒有合用的圖時頂著）；大小由使用的地方決定
+export component DiagramImage inherits Image {
+    in property <string> code;
+    in property <image> base;
+    property <image> got: DiagramView.pick(root.code, root.width, root.height, DiagramView.epoch);
+    source: root.got.width > 0 ? root.got : root.base;
+    image-fit: fill;
+}

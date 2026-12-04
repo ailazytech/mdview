@@ -1,0 +1,16 @@
+{
+  "name": "sample-app",
+  "version": "1.5.0",
+  "theme": { "mode": "dark", "accent": "#7E8A57", "fontSize": 15 },
+  "editor": {
+    "tabSize": 2,
+    "wordWrap": true,
+    "rulers": [80, 120],
+    "minimap": false
+  },
+  "plugins": [
+    { "id": "spell-check", "enabled": true },
+    { "id": "word-count", "enabled": true }
+  ],
+  "recent": ["notes/todo.md", "docs/guide.md"]
+}

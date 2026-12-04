@@ -1,0 +1,29 @@
+// 清單項目前面的記號：待辦畫成小方框、圓點畫出來、數字照字
+import { Theme } from "theme.slint";
+
+export component Marker inherits Rectangle {
+    in property <string> text;
+    in property <length> font-size;
+    in property <float> lh;
+    in property <float> zoom;
+    // 第一行的高度（拿同樣的字量）
+    probe := Text { text: "國"; visible: false; font-size: root.font-size; font-family: Theme.reading-font; line-height-factor: root.lh; }
+    property <length> line: probe.preferred-height;
+    property <bool> task: root.text == "☑" || root.text == "☐";
+    width: 20px * root.zoom;
+    height: root.line;
+    if root.task: Rectangle {
+        x: parent.width - self.width; y: (root.line - self.height) / 2;
+        width: 13px * root.zoom; height: self.width; border-radius: 3px;
+        border-width: 1px; border-color: root.text == "☑" ? Theme.primary : Theme.muted-fg;
+        background: root.text == "☑" ? Theme.primary : transparent;
+        if root.text == "☑": Image { x: parent.width * 0.1; y: self.x; width: parent.width * 0.8; height: self.width; source: @image-url("icons/check.svg"); colorize: Theme.card; }
+    }
+    if root.text == "•": Rectangle {
+        x: parent.width - 9px * root.zoom; y: (root.line - self.height) / 2;
+        width: 5px * root.zoom; height: self.width; border-radius: self.width / 2; background: Theme.muted-fg;
+    }
+    if !root.task && root.text != "•": Text {
+        text: root.text; font-size: root.font-size; font-family: Theme.reading-font; line-height-factor: root.lh; color: Theme.muted-fg; horizontal-alignment: right;
+    }
+}

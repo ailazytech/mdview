@@ -1,0 +1,54 @@
+// 浮在右上角的搜尋列
+import { Theme } from "theme.slint";
+import { IconButton, TextButton } from "widgets.slint";
+
+component BarButton inherits IconButton {
+    width: 24px;
+    height: 24px;
+    icon-size: 14px;
+    border-radius: 4px;
+}
+
+export component SearchBar inherits Rectangle {
+    in-out property <string> text <=> input.text;
+    in property <string> count;
+    in property <bool> case-on;
+    in property <bool> only-on;
+    // JSON 分頁才有「只顯示命中」
+    in property <bool> json;
+    // 所在那一欄的寬度：窄的欄位把輸入框縮短、拿掉「只顯示命中」
+    in property <length> room: 10000px;
+    out property <bool> has-focus: input.has-focus;
+    // 動作編號見 src/search.rs 的 find_act
+    callback act(int);
+    public function focus-input() { input.focus(); input.select-all(); }
+    height: 32px;
+    width: layout.preferred-width;
+    background: Theme.card;
+    border-width: 1px;
+    border-color: Theme.border;
+    border-radius: 8px;
+    drop-shadow-blur: 8px;
+    drop-shadow-color: #0000002e;
+    drop-shadow-offset-y: 2px;
+    // 擋住底下的內容
+    TouchArea { }
+    layout := HorizontalLayout {
+        padding: 4px; padding-left: 8px; spacing: 2px;
+        Rectangle {
+            width: clamp(root.room - (root.json && root.room >= 420px * Theme.label-scale ? 270px * Theme.label-scale : 190px), 24px, 180px); clip: true;
+            if input.text == "": Text { text: @tr("搜尋"); color: Theme.muted-fg; font-size: 13px; vertical-alignment: center; }
+            input := TextInput {
+                y: (parent.height - self.height) / 2; height: self.preferred-height;
+                font-size: 13px; color: Theme.fg; single-line: true; selection-background-color: Theme.selection; selection-foreground-color: Theme.fg;
+                edited => { root.act(6); }
+            }
+        }
+        Text { width: root.room >= 300px ? 68px : 44px; text: root.count; color: Theme.muted-fg; font-size: 12px; horizontal-alignment: right; vertical-alignment: center; }
+        BarButton { icon: @image-url("icons/case-sensitive.svg"); active: root.case-on; clicked => { root.act(4); input.focus(); } }
+        if root.json && root.room >= 420px * Theme.label-scale: TextButton { label: @tr("只顯示命中"); label-size: 12px; height: 24px; active: root.only-on; clicked => { root.act(5); input.focus(); } }
+        BarButton { icon: @image-url("icons/chevron-up.svg"); clicked => { root.act(2); } }
+        BarButton { icon: @image-url("icons/chevron-down.svg"); clicked => { root.act(1); } }
+        BarButton { icon: @image-url("icons/x.svg"); clicked => { root.act(3); } }
+    }
+}

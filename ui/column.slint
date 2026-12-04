@@ -1,0 +1,170 @@
+// 一欄：md 預覽或 JSON，加上自己的搜尋列。單欄時只用一個，左右分割時兩個
+import { ListView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { Marker } from "list.slint";
+import { JsonView, JsonRow } from "jsonview.slint";
+import { SearchBar } from "searchbar.slint";
+import { MdTable, MdCell, MdCol, MdRow } from "mdtable.slint";
+import { DiagramImage } from "diagramview.slint";
+
+export struct PreviewBlock { kind: int, text: string, rich: styled-text, level: int, rows: [MdRow], cols: [MdCol], min-em: float, plain: string, image: image, img-w: length, img-h: length, align: int, marked: bool }
+
+component Rich inherits Rectangle {
+    in property <styled-text> text;
+    in property <string> plain;
+    in property <bool> bold: false;
+    in property <length> indent: 0px;
+    in property <color> text-color: Theme.fg;
+    in property <length> font-size: Theme.reading-size;
+    in property <float> lh: Theme.reading-lh;
+    in property <int> align: 0;
+    callback link(string);
+    min-height: st.preferred-height;
+    // 拖曳選取：StyledText 不能選取，底下墊一層文字透明的唯讀 TextInput（同樣的字、字型、字級、換行）
+    TextInput {
+        x: root.indent; y: 0; width: root.width - root.indent; height: root.height;
+        text: root.plain; read-only: true; single-line: false; wrap: word-wrap;
+        font-size: root.font-size; font-family: Theme.reading-font; font-weight: root.bold ? 700 : 400;
+        line-height-factor: root.lh; color: transparent;
+        selection-background-color: Theme.selection; selection-foreground-color: transparent; text-cursor-width: 0px;
+        horizontal-alignment: root.align == 1 ? center : root.align == 2 ? right : left;
+    }
+    VerticalLayout {
+        padding-left: root.indent;
+        st := StyledText {
+            text: root.text;
+            default-color: root.text-color;
+            default-font-size: root.font-size;
+            default-font-family: Theme.reading-font + "@" + root.lh;
+            link-color: Theme.primary;
+            horizontal-alignment: root.align == 1 ? center : root.align == 2 ? right : left;
+            link-clicked(l) => { root.link(l); }
+        }
+    }
+    @children
+}
+
+export component ColumnView inherits Rectangle {
+    in property <bool> has-tab;
+    in property <float> zoom: 1.0;
+    in property <[PreviewBlock]> blocks;
+    // JSON 分頁
+    in property <bool> is-json;
+    in property <[JsonRow]> json-rows;
+    in property <int> json-current: -1;
+    in property <bool> json-raw;
+    in property <bool> json-formatted;
+    in property <int> json-digits;
+    in property <bool> json-parsing;
+    in property <string> json-note;
+    in property <string> json-error;
+    in property <string> json-error-before;
+    in property <string> json-error-at;
+    in property <string> json-error-after;
+    in property <length> json-font;
+    in property <length> json-row-h;
+    in-out property <length> json-scroll <=> json.scroll;
+    out property <length> json-content-h <=> json.content-h;
+    out property <length> json-view-h <=> json.view-h;
+    in-out property <length> scroll-y <=> list.content-y;
+    out property <length> content-h: list.content-height;
+    out property <length> view-h: list.visible-height;
+    // 搜尋列
+    in property <bool> find-open;
+    in-out property <string> find-text <=> find.text;
+    in property <string> find-count;
+    in property <bool> find-case;
+    in property <bool> find-only;
+    out property <bool> find-focused: find.has-focus;
+    callback json-act(int, int);
+    callback raw-click(int, float);
+    callback json-menu(length, length);
+    callback find-act(int);
+    callback link(string);
+    callback open-image(image, length, length, string);
+    // 內容捲動了（左右同步捲動用）
+    callback scrolled();
+    public function focus-find() { find.focus-input(); }
+    // 翻頁：0 到頂、1 上一頁、2 下一頁、3 到底
+    public function page(n: int) {
+        if (root.is-json) {
+            json.scroll = n == 0 ? 0px : n == 3 ? min(0px, json.view-h - json.content-h) : clamp(json.scroll - (n - 1.5) * 2 * json.view-h * 0.9, min(0px, json.view-h - json.content-h), 0px);
+            if (n == 0 || n == 3) { root.jump = n == 0 ? 1 : 2; }
+        } else if (n == 0) { list.content-y = 0px; root.jump = 1; }
+        else if (n == 3) { list.content-y = min(0px, list.visible-height - list.content-height); root.jump = 2; }
+        else if (n == 2) { list.content-y = max(list.visible-height - list.content-height, list.content-y - list.visible-height * 0.9); }
+        else { list.content-y = min(0px, list.content-y + list.visible-height * 0.9); }
+    }
+    public function line(down: bool) {
+        list.content-y = down ? max(list.visible-height - list.content-height, list.content-y - 40px) : min(0px, list.content-y + 40px);
+    }
+    // Home／End 之後補跳兩次：ListView 的列高是邊捲邊量的，跳過去之後位置還會微調
+    property <int> jump: 0;
+    property <int> jump-n: 0;
+    Timer { interval: 60ms; running: root.jump != 0; triggered => { if (root.is-json) { json.scroll = root.jump == 1 ? 0px : min(0px, json.view-h - json.content-h); } else { list.content-y = root.jump == 1 ? 0px : min(0px, list.visible-height - list.content-height); } root.jump-n += 1; if (root.jump-n >= 2) { root.jump = 0; root.jump-n = 0; } } }
+    property <length> watch-md: list.content-y;
+    property <length> watch-json: json.scroll;
+    changed watch-md => { if (!root.is-json) { root.scrolled(); } }
+    changed watch-json => { if (root.is-json) { root.scrolled(); } }
+    clip: true;
+    json := JsonView {
+        visible: root.has-tab && root.is-json;
+        rows: root.json-rows; current: root.json-current; raw: root.json-raw; formatted: root.json-formatted; digits: root.json-digits; parsing: root.json-parsing; note: root.json-note;
+        error: root.json-error; error-before: root.json-error-before; error-at: root.json-error-at; error-after: root.json-error-after;
+        font-size: root.json-font; row-h: root.json-row-h;
+        act(op, n) => { root.json-act(op, n); }
+        raw-click(row, cell) => { root.raw-click(row, cell); }
+        menu(x, y) => { root.json-menu(x, y); }
+    }
+    list := ListView {
+        visible: root.has-tab && !root.is-json;
+        vertical-scrollbar-policy: as-needed;
+        horizontal-scrollbar-policy: always-off;
+        mouse-drag-pan-enabled: false;
+        for b[i] in root.blocks: VerticalLayout {
+            padding-left: 32px * root.zoom; padding-right: 40px * root.zoom;
+            padding-top: i == 0 ? 20px * root.zoom : 0px;
+            // 同一串清單的項目之間靠緊
+            padding-bottom: b.kind == 3 && i + 1 < root.blocks.length && root.blocks[i + 1].kind == 3 ? 2px * root.zoom : 12px * root.zoom;
+            if b.kind == 1: Rich {
+                text: b.rich; plain: b.plain; bold: true; align: b.align; lh: min(Theme.reading-lh, 1.3);
+                font-size: Theme.reading-size * root.zoom / 15px * (b.level == 1 ? 26px : b.level == 2 ? 21px : b.level == 3 ? 18px : 16px);
+                link(l) => { root.link(l); }
+            }
+            if b.kind == 0: Rich { text: b.rich; plain: b.plain; align: b.align; font-size: Theme.reading-size * root.zoom; link(l) => { root.link(l); } }
+            if b.kind == 3: Rich {
+                property <float> item-lh: min(Theme.reading-lh, 1.35);
+                text: b.rich; plain: b.plain; align: b.align; lh: self.item-lh; font-size: Theme.reading-size * root.zoom; indent: ((b.level - 1) * 20px + 28px) * root.zoom;
+                link(l) => { root.link(l); }
+                Marker { x: (b.level - 1) * 20px * root.zoom; y: 0; text: b.text; font-size: Theme.reading-size * root.zoom; lh: parent.item-lh; zoom: root.zoom; }
+            }
+            if b.kind == 4: Rich {
+                text: b.rich; plain: b.plain; align: b.align; font-size: Theme.reading-size * root.zoom; indent: 15px * root.zoom; text-color: Theme.muted-fg;
+                link(l) => { root.link(l); }
+                Rectangle { x: 0; y: 0; width: 3px * root.zoom; height: parent.height; border-radius: 1px; background: Theme.primary.with-alpha(0.5); }
+            }
+            if b.kind == 2: Rectangle {
+                background: Theme.muted; border-radius: 6px;
+                min-height: code.preferred-height + 24px;
+                VerticalLayout { padding: 12px; code := TextInput { text: b.text; read-only: true; single-line: false; wrap: word-wrap; font-family: Theme.mono; font-size: 13px * root.zoom; color: b.marked ? transparent : Theme.fg; } }
+                // 搜尋命中：改由能標底色的文字畫（同字型、字級、寬度）
+                if b.marked: StyledText { x: 12px; y: 12px; width: parent.width - 24px; height: parent.height - 24px; text: b.rich; default-font-family: Theme.mono; default-font-size: 13px * root.zoom; default-color: Theme.fg; }
+            }
+            if b.kind == 5: Rectangle { height: 1px; background: Theme.border; }
+            if b.kind == 7: MdTable { rows: b.rows; cols: b.cols; min-em: b.min-em; font-size: Theme.reading-size * root.zoom; zoom: root.zoom; link-clicked(l) => { root.link(l); } }
+            if (b.kind == 6 || b.kind == 8) && b.img-w > 0px: Rectangle {
+                min-height: min(b.img-w * root.zoom, self.width) * b.img-h / max(1px, b.img-w);
+                DiagramImage { code: b.kind == 8 ? b.text : ""; base: b.image; width: min(b.img-w * root.zoom, parent.width); height: self.width * b.img-h / max(1px, b.img-w); }
+                TouchArea { clicked => { root.open-image(b.image, b.img-w, b.img-h, b.kind == 8 ? b.text : ""); } }
+            }
+            if (b.kind == 6 || b.kind == 8) && b.img-w <= 0px: Text { text: b.text; color: Theme.muted-fg; wrap: word-wrap; }
+        }
+    }
+    find := SearchBar {
+        visible: root.find-open;
+        x: max(4px, parent.width - self.width - 20px); y: root.is-json ? 38px : 8px;
+        room: root.width;
+        count: root.find-count; case-on: root.find-case; only-on: root.find-only; json: root.is-json;
+        act(op) => { root.find-act(op); }
+    }
+}

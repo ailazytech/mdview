@@ -1,0 +1,57 @@
+// 閱讀設定的浮出面板
+import { Theme } from "theme.slint";
+import { Segmented, Stepper, TextButton } from "widgets.slint";
+import { Check } from "check.slint";
+
+component Caption inherits Text {
+    color: Theme.muted-fg;
+    font-size: 12px;
+    height: 20px;
+    vertical-alignment: center;
+}
+
+export component SettingsPanel inherits Rectangle {
+    in property <bool> is-windows;
+    in-out property <bool> resident;
+    in-out property <bool> autostart;
+    callback changed-reading();
+    callback changed-startup();
+    callback register-shell();
+    in property <int> language;
+    callback pick-language(int);
+    width: max(272px, body.min-width);
+    height: body.preferred-height;
+    background: Theme.card;
+    border-width: 1px;
+    border-color: Theme.border;
+    border-radius: 8px;
+    drop-shadow-blur: 16px;
+    drop-shadow-offset-y: 4px;
+    drop-shadow-color: #00000026;
+    // 點面板空白處不要穿到下面
+    TouchArea { }
+    body := VerticalLayout {
+        padding: 12px; spacing: 8px;
+        Caption { text: @tr("語言"); }
+        // 各自用自己的語言寫，不翻譯
+        Segmented { options: ["繁體中文", "English", "日本語", "한국어"]; index: root.language; picked(i) => { root.pick-language(i); } }
+        Rectangle { height: 1px; background: Theme.border; }
+        Caption { text: @tr("閱讀設定"); }
+        Segmented { options: [@tr("襯線"), @tr("無襯線")]; index: Theme.use-serif ? 0 : 1; picked(i) => { Theme.use-serif = i == 0; root.changed-reading(); } }
+        Stepper {
+            label: @tr("字級"); value: Math.round(Theme.reading-size / 1px);
+            dec => { Theme.reading-size = max(12px, Theme.reading-size - 1px); root.changed-reading(); }
+            inc => { Theme.reading-size = min(28px, Theme.reading-size + 1px); root.changed-reading(); }
+        }
+        Stepper {
+            label: @tr("行距"); value: Math.round(Theme.reading-lh * 10) / 10;
+            dec => { Theme.reading-lh = max(1.2, Theme.reading-lh - 0.1); root.changed-reading(); }
+            inc => { Theme.reading-lh = min(2.4, Theme.reading-lh + 0.1); root.changed-reading(); }
+        }
+        Rectangle { height: 1px; background: Theme.border; }
+        Caption { text: @tr("啟動"); }
+        Check { label: @tr("關閉後留在背景（下次瞬間開）"); checked: root.resident; toggled => { root.resident = !root.resident; root.changed-startup(); } }
+        if root.is-windows: Check { label: @tr("登入 Windows 時在背景啟動"); checked: root.autostart; toggled => { root.autostart = !root.autostart; root.changed-startup(); } }
+        if root.is-windows: TextButton { outline: true; label: @tr("加入「開啟方式」清單"); clicked => { root.register-shell(); } }
+    }
+}

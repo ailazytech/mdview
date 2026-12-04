@@ -1,0 +1,108 @@
+// 緊湊的共用元件（4px 單位、圓角 6px、hover 淡底、鍵盤焦點 2px 外框）
+import { Theme } from "theme.slint";
+
+// 鍵盤焦點的外框（蓋在元件上面）
+export component FocusRing inherits Rectangle {
+    in property <bool> shown;
+    visible: shown;
+    border-width: 2px;
+    border-color: Theme.primary.with-alpha(0.6);
+    border-radius: 6px;
+}
+
+export component IconButton inherits Rectangle {
+    in property <image> icon;
+    in property <length> icon-size: 16px;
+    in property <bool> active;
+    callback clicked();
+    width: 28px;
+    height: 28px;
+    border-radius: 6px;
+    background: touch.pressed ? Theme.pressed : touch.has-hover || root.active ? Theme.accent : transparent;
+    Image {
+        x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+        width: root.icon-size; height: root.icon-size;
+        source: root.icon; colorize: Theme.fg;
+    }
+    touch := TouchArea { clicked => { root.clicked(); } }
+    focus := FocusScope {
+        width: 0px;
+        focus-on-click: false;
+        key-pressed(e) => { if (e.text == Key.Return || e.text == " ") { root.clicked(); return accept; } reject }
+    }
+    FocusRing { shown: focus.has-focus; border-radius: root.border-radius; }
+}
+
+export component TextButton inherits Rectangle {
+    in property <string> label;
+    in property <length> label-size: 13px;
+    in property <bool> active;
+    in property <bool> outline;
+    callback clicked();
+    height: 28px;
+    min-width: text.preferred-width + (root.label-size < 13px ? 12px : 24px);
+    border-radius: 6px;
+    border-width: root.outline ? 1px : 0px;
+    border-color: Theme.border;
+    background: touch.pressed ? Theme.pressed : touch.has-hover || root.active ? Theme.accent : transparent;
+    text := Text { text: root.label; color: Theme.fg; font-size: root.label-size; horizontal-alignment: center; vertical-alignment: center; }
+    touch := TouchArea { clicked => { root.clicked(); } }
+    focus := FocusScope {
+        width: 0px;
+        focus-on-click: false;
+        key-pressed(e) => { if (e.text == Key.Return || e.text == " ") { root.clicked(); return accept; } reject }
+    }
+    FocusRing { shown: focus.has-focus; }
+}
+
+// 小圖示按鈕（步進器、狀態列用）
+export component SmallButton inherits IconButton {
+    width: 20px;
+    height: 20px;
+    icon-size: 12px;
+    border-radius: 4px;
+}
+
+// 兩段以上的切換
+export component Segmented inherits Rectangle {
+    in property <[string]> options;
+    in property <int> index;
+    callback picked(int);
+    height: 28px;
+    border-radius: 6px;
+    background: Theme.secondary;
+    HorizontalLayout {
+        padding: 2px; spacing: 2px;
+        for label[i] in root.options: Rectangle {
+            horizontal-stretch: 1;
+            preferred-width: 0px;
+            border-radius: 4px;
+            background: i == root.index ? Theme.card : touch.has-hover ? Theme.accent : transparent;
+            border-width: i == root.index ? 1px : 0px;
+            border-color: Theme.border;
+            Text { text: label; color: i == root.index ? Theme.fg : Theme.muted-fg; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
+            touch := TouchArea { clicked => { root.picked(i); } }
+            focus := FocusScope {
+                width: 0px; focus-on-click: false;
+                key-pressed(e) => { if (e.text == Key.Return || e.text == " ") { root.picked(i); return accept; } reject }
+            }
+            FocusRing { shown: focus.has-focus; border-radius: 4px; }
+        }
+    }
+}
+
+// − 數值 ＋
+export component Stepper inherits Rectangle {
+    in property <string> label;
+    in property <string> value;
+    callback dec();
+    callback inc();
+    height: 28px;
+    Text { x: 4px; height: parent.height; text: root.label; color: Theme.fg; font-size: 13px; vertical-alignment: center; }
+    box := Rectangle {
+        x: parent.width - self.width; width: 104px; height: 28px; border-radius: 6px; border-width: 1px; border-color: Theme.border;
+        IconButton { x: 1px; y: 1px; width: 26px; height: 26px; icon-size: 14px; border-radius: 5px; icon: @image-url("icons/minus.svg"); clicked => { root.dec(); } }
+        Text { x: 28px; width: 48px; height: parent.height; text: root.value; color: Theme.fg; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
+        IconButton { x: 77px; y: 1px; width: 26px; height: 26px; icon-size: 14px; border-radius: 5px; icon: @image-url("icons/plus.svg"); clicked => { root.inc(); } }
+    }
+}
