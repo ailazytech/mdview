@@ -19,14 +19,3 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
----
-
-The crates under `vendor/` are patched copies of Slint (https://slint.dev) and
-keep their own license: GPL-3.0-only OR LicenseRef-Slint-Royalty-free-2.0 OR
-LicenseRef-Slint-Software-3.0 (see `vendor/*/LICENSES/`). This project uses
-them under the Slint Royalty-free Desktop, Mobile, and Web Applications
-License 2.0.
-
-The interface icons in `ui/icons/` (except `ribbon-glyph.svg`) are from Lucide
-(https://lucide.dev), ISC License; see `ui/icons/README.txt`.

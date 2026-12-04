@@ -40,7 +40,7 @@ jobs:
           if ("v$ver" -ne $tag) { throw "tag $tag does not match Cargo.toml version $ver" }
           $name = "mdview-$ver-windows-x64"
           New-Item -ItemType Directory "out/$name" | Out-Null
-          Copy-Item target/release/mdview.exe, target/release/mdview-open.exe, LICENSE, README.md, README.zh-TW.md, CHANGELOG.md "out/$name/"
+          Copy-Item target/release/mdview.exe, target/release/mdview-open.exe, LICENSE, NOTICE, README.md, README.zh-TW.md, CHANGELOG.md "out/$name/"
           Copy-Item dist/README.txt "out/$name/README.txt"
           Compress-Archive -Path "out/$name/*" -DestinationPath "out/$name.zip"
           $hash = (Get-FileHash "out/$name.zip" -Algorithm SHA256).Hash.ToLower()

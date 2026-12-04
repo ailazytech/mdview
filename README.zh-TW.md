@@ -161,4 +161,4 @@ MDVIEW_LANG=ja mdview                                            # 指定介面�
 
 ## 授權
 
-MD 閱讀器本身採 [MIT](LICENSE) 授權。`vendor/` 裡修補過的 Slint crate 維持 Slint 原本的授權（GPL-3.0-only 或 Slint Royalty-free 2.0 或 Slint Software 3.0 擇一）。
+MD 閱讀器本身採 [MIT](LICENSE) 授權。`vendor/` 裡修補過的 Slint crate 維持 Slint 原本的授權（GPL-3.0-only 或 Slint Royalty-free 2.0 或 Slint Software 3.0 擇一），見 [NOTICE](NOTICE)。

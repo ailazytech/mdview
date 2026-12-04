@@ -161,4 +161,4 @@ The folders also carry a few measurement probes and input tweaks that this app d
 
 ## License
 
-[MIT](LICENSE) for MD Viewer itself. The patched Slint crates in `vendor/` keep Slint's own license (GPL-3.0-only OR Slint Royalty-free 2.0 OR Slint Software 3.0).
+[MIT](LICENSE) for MD Viewer itself. The patched Slint crates in `vendor/` keep Slint's own license (GPL-3.0-only OR Slint Royalty-free 2.0 OR Slint Software 3.0); see [NOTICE](NOTICE).
