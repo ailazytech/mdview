@@ -17,12 +17,12 @@ i-slint-core = "=1.18.1"
 slint = { version = "=1.18.1", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-software", "software-renderer-systemfonts", "unstable-winit-030"] }
 pulldown-cmark = { version = "0.13", default-features = false }
 mermaid-rs-renderer = { version = "0.3", default-features = false }
-resvg = { version = "0.48", default-features = false, features = ["text", "system-fonts", "memmap-fonts"] }
+resvg = { version = "0.50", default-features = false, features = ["text", "system-fonts", "memmap-fonts"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp"] }
-rfd = { version = "0.15", default-features = false }
-tray-icon = { version = "0.26", default-features = false }
+rfd = { version = "0.18", default-features = false }
+tray-icon = { version = "0.27", default-features = false }
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.56"
