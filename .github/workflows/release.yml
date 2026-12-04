@@ -44,7 +44,8 @@ jobs:
           Copy-Item dist/README.txt "out/$name/README.txt"
           Compress-Archive -Path "out/$name/*" -DestinationPath "out/$name.zip"
           $hash = (Get-FileHash "out/$name.zip" -Algorithm SHA256).Hash.ToLower()
-          "$hash  $name.zip" | Out-File -Encoding ascii "out/$name.zip.sha256"
+          # LF line ending so `sha256sum -c` works on Linux / macOS too
+          [IO.File]::WriteAllText("$PWD/out/$name.zip.sha256", "$hash  $name.zip`n")
           "### $name.zip`n- sha256: ``$hash``" | Out-File $env:GITHUB_STEP_SUMMARY -Append
       - name: Upload to draft release
         shell: pwsh
