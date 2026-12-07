@@ -19,6 +19,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Security
 
 - The new "which version are you" and "please quit" handoff requests need the same per-start token as opening files. Requests without it get `denied`.
+- Updated `serde_json` to 1.0.157 for [RUSTSEC-2026-0649](https://rustsec.org/advisories/RUSTSEC-2026-0649) and [RUSTSEC-2026-0650](https://rustsec.org/advisories/RUSTSEC-2026-0650).
 
 ### 新增
 
@@ -31,6 +32,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### 安全性
 
 - 新增的「問版本」「請結束」兩個交接請求，跟開檔一樣要帶每次啟動產生的 token，沒帶的一律回 `denied`。
+- `serde_json` 升到 1.0.157，修正 [RUSTSEC-2026-0649](https://rustsec.org/advisories/RUSTSEC-2026-0649) 和 [RUSTSEC-2026-0650](https://rustsec.org/advisories/RUSTSEC-2026-0650)。
 
 ## [1.1.1] - 2026-12-04
 
