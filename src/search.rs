@@ -5,9 +5,10 @@ use std::collections::{HashMap, VecDeque};
 use std::ops::Range;
 use std::time::{Duration, Instant};
 
-use slint::{ComponentHandle, Model, SharedString, StyledText};
+use slint::{ComponentHandle, Model, SharedString};
 
 use crate::app::Ctl;
+use crate::blocks::BlockModel;
 use crate::columns::Col;
 use crate::{preview, AppWindow, MdCell, PreviewBlock, Theme};
 
@@ -96,7 +97,6 @@ impl Finder {
 /// 一塊裡要搜的字：(哪裡, 畫面上的字)
 fn texts(b: &PreviewBlock, mut f: impl FnMut(u32, &str)) {
     match b.kind {
-        preview::CODE => f(0, &b.text),
         preview::TABLE => {
             let mut part = 0;
             for r in b.rows.iter() { for c in r.cells.iter() { part += 1; f(part, &c.rich.raw_text()); } }
@@ -119,7 +119,8 @@ impl Finder {
     /// 重標第 `i` 塊（沒有命中就還原）
     fn paint(&mut self, col: Col, i: usize) {
         let model = col.blocks();
-        let Some(now) = model.row_data(i) else { return };
+        let Some(rows) = model.as_any().downcast_ref::<BlockModel>() else { return };
+        let Some(now) = rows.raw(i) else { return };
         let dark = col.ui.global::<Theme>().get_dark();
         let range = self.of_block(i);
         let marks = |part: u32| -> Vec<(Range<usize>, u32)> {
@@ -135,26 +136,23 @@ impl Finder {
                 let original = self.cells.entry((i, part)).or_insert(cell).clone();
                 cells.set_row_data(c, MdCell { rich: original.rich.highlighted(&marks), ..original });
             }
+            rows.touch(i);
             return;
         }
         let marks = marks(0);
         if marks.is_empty() { return; }
         let original = self.blocks.entry(i).or_insert(now).clone();
-        let mut b = original.clone();
-        if b.kind == preview::CODE {
-            b.rich = StyledText::from_plain_text(&b.text).highlighted(&marks);
-            b.marked = true;
-        } else {
-            b.rich = original.rich.highlighted(&marks);
-        }
-        model.set_row_data(i, b);
+        let rich = original.rich.highlighted(&marks);
+        model.set_row_data(i, PreviewBlock { rich, ..original });
     }
 
     /// 清掉畫面上的標示
     fn unpaint(&mut self, col: Col) {
         let model = col.blocks();
+        let rows = model.as_any().downcast_ref::<BlockModel>();
         for ((i, part), cell) in self.cells.drain() {
-            if let Some((cells, c)) = model.row_data(i).and_then(|b| cell_at(&b, part)) { cells.set_row_data(c, cell); }
+            let Some(rows) = rows else { continue };
+            if let Some((cells, c)) = rows.raw(i).and_then(|b| cell_at(&b, part)) { cells.set_row_data(c, cell); rows.touch(i); }
         }
         for (i, b) in self.blocks.drain() { if i < model.row_count() { model.set_row_data(i, b); } }
         self.apply.clear();
@@ -169,6 +167,7 @@ fn height(b: &PreviewBlock, width: f32, font: f32, lh: f32, zoom: f32) -> f32 {
         preview::HEADING => { let f = font / 15.0 * match b.level { 1 => 26.0, 2 => 21.0, 3 => 18.0, _ => 16.0 }; lines(&b.plain, f, width) * f * lh.min(1.3) * 1.15 + pad }
         preview::CODE => b.text.split('\n').map(|l| lines(l, 13.0 * zoom, width - 24.0)).sum::<f32>() * 15.5 * zoom + 24.0 + pad,
         preview::TABLE => b.rows.row_count() as f32 * (font * 1.4 + 14.0 * zoom) + pad,
+        preview::SOURCE => lines(&b.plain, 13.0 * zoom, width) * 17.0 * zoom,
         preview::RULE => 1.0 + pad,
         preview::IMAGE | preview::DIAGRAM => { let w = (b.img_w * zoom).min(width); if b.img_w > 0.0 { w * b.img_h / b.img_w + pad } else { font * 1.5 + pad } }
         preview::ITEM => lines(&b.plain, font, width - 28.0 * zoom) * font * lh.min(1.35) * 1.15 + 2.0 * zoom,
@@ -179,6 +178,7 @@ fn height(b: &PreviewBlock, width: f32, font: f32, lh: f32, zoom: f32) -> f32 {
 /// 命中在塊裡大概多下面
 fn offset_in(b: &PreviewBlock, hit: Hit, width: f32, font: f32, lh: f32, zoom: f32) -> f32 {
     match b.kind {
+        preview::SOURCE => 8.0 * zoom,
         preview::TABLE => {
             let cols = b.cols.row_count().max(1);
             let row = (hit.part.max(1) as usize - 1) / cols;
@@ -264,8 +264,8 @@ impl Ctl {
     fn find_open(&self, c: usize) {
         let Some(ui) = self.ui() else { return };
         if self.st.borrow().tab_of(c).is_none() { return; }
-        let selected = i_slint_core::items::take_last_selection();
-        let selected = selected.trim();
+        let selected = self.take_selected_query(c).unwrap_or_default();
+        let selected = selected.as_str();
         let was = self.find[c].borrow().open;
         let query = if !selected.is_empty() && !selected.contains('\n') && selected.len() <= 200 { selected.to_string() }
             else if was { self.find[c].borrow().query.clone() }
@@ -386,7 +386,7 @@ impl Ctl {
             while f.cursor < model.row_count() && start.elapsed() < SLICE {
                 let i = f.cursor;
                 f.cursor += 1;
-                let Some(b) = model.row_data(i) else { continue };
+                let Some(b) = model.as_any().downcast_ref::<BlockModel>().and_then(|m| m.raw(i)) else { continue };
                 let before = f.hits.len();
                 let (query, case) = (std::mem::take(&mut f.query), f.case);
                 texts(&b, |part, text| for r in self::find(text, &query, case) { f.hits.push(Hit { item: i as u32, part, start: r.start as u32, end: r.end as u32 }) });

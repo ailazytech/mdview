@@ -111,3 +111,21 @@ msgstr "‘연결 프로그램’ 목록에 추가"
 
 msgid "標示差異"
 msgstr "차이 표시"
+
+msgid "Markdown 原始碼（Ctrl+U）"
+msgstr "Markdown 원문 (Ctrl+U)"
+
+msgid "複製"
+msgstr "복사"
+
+msgid "複製為純文字"
+msgstr "일반 텍스트로 복사"
+
+msgid "複製 Markdown 原文"
+msgstr "Markdown 원문 복사"
+
+msgid "複製整份 Markdown 原文"
+msgstr "전체 Markdown 원문 복사"
+
+msgid "全選"
+msgstr "모두 선택"

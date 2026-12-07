@@ -7,12 +7,14 @@ import { SearchBar } from "searchbar.slint";
 import { MdTable, MdCell, MdCol, MdRow } from "mdtable.slint";
 import { DiagramImage } from "diagramview.slint";
 
-export struct PreviewBlock { kind: int, text: string, rich: styled-text, level: int, rows: [MdRow], cols: [MdCol], min-em: float, plain: string, image: image, img-w: length, img-h: length, align: int, marked: bool }
+export struct PreviewBlock { kind: int, text: string, rich: styled-text, level: int, rows: [MdRow], cols: [MdCol], min-em: float, plain: string, image: image, img-w: length, img-h: length, align: int }
+// 畫面上的範圍（欄自己的座標）
+export struct Area { x: length, y: length, w: length, h: length }
 
 component Rich inherits Rectangle {
     in property <styled-text> text;
-    in property <string> plain;
-    in property <bool> bold: false;
+    // 框選用的標記（src/select.rs 照它找到這個元件）
+    in property <int> tag;
     in property <length> indent: 0px;
     in property <color> text-color: Theme.fg;
     in property <length> font-size: Theme.reading-size;
@@ -20,19 +22,13 @@ component Rich inherits Rectangle {
     in property <int> align: 0;
     callback link(string);
     min-height: st.preferred-height;
-    // 拖曳選取：StyledText 不能選取，底下墊一層文字透明的唯讀 TextInput（同樣的字、字型、字級、換行）
-    TextInput {
-        x: root.indent; y: 0; width: root.width - root.indent; height: root.height;
-        text: root.plain; read-only: true; single-line: false; wrap: word-wrap;
-        font-size: root.font-size; font-family: Theme.reading-font; font-weight: root.bold ? 700 : 400;
-        line-height-factor: root.lh; color: transparent;
-        selection-background-color: Theme.selection; selection-foreground-color: transparent; text-cursor-width: 0px;
-        horizontal-alignment: root.align == 1 ? center : root.align == 2 ? right : left;
-    }
+    // 可以框選的文字：滑鼠是 I 形（選取本身見 src/select.rs）
+    TouchArea { x: root.indent; width: root.width - root.indent; mouse-cursor: MouseCursor.text; }
     VerticalLayout {
         padding-left: root.indent;
         st := StyledText {
             text: root.text;
+            max-lines: root.tag;
             default-color: root.text-color;
             default-font-size: root.font-size;
             default-font-family: Theme.reading-font + "@" + root.lh;
@@ -46,6 +42,11 @@ component Rich inherits Rectangle {
 
 export component ColumnView inherits Rectangle {
     in property <bool> has-tab;
+    // 這一欄可框選文字的標記起點（src/select.rs 的 TAG）
+    in property <int> tag;
+    out property <Area> find-area: { x: find.x, y: find.y, w: find.width, h: find.height };
+    // 按在不該開始框選的地方（表格的橫向捲軸）
+    callback no-select();
     in property <float> zoom: 1.0;
     in property <[PreviewBlock]> blocks;
     // JSON 分頁
@@ -111,47 +112,56 @@ export component ColumnView inherits Rectangle {
         visible: root.has-tab && root.is-json;
         rows: root.json-rows; current: root.json-current; raw: root.json-raw; formatted: root.json-formatted; digits: root.json-digits; parsing: root.json-parsing; note: root.json-note;
         error: root.json-error; error-before: root.json-error-before; error-at: root.json-error-at; error-after: root.json-error-after;
-        font-size: root.json-font; row-h: root.json-row-h;
+        font-size: root.json-font; row-h: root.json-row-h; tag: root.tag;
         act(op, n) => { root.json-act(op, n); }
         raw-click(row, cell) => { root.raw-click(row, cell); }
         menu(x, y) => { root.json-menu(x, y); }
     }
+    // 原文模式：等寬字一個半形字多寬
+    ruler := Text { visible: false; text: "0000000000"; font-family: Theme.mono; font-size: 13px * root.zoom; }
     list := ListView {
         visible: root.has-tab && !root.is-json;
         vertical-scrollbar-policy: as-needed;
         horizontal-scrollbar-policy: always-off;
         mouse-drag-pan-enabled: false;
         for b[i] in root.blocks: VerticalLayout {
-            padding-left: 32px * root.zoom; padding-right: 40px * root.zoom;
-            padding-top: i == 0 ? 20px * root.zoom : 0px;
-            // 同一串清單的項目之間靠緊
-            padding-bottom: b.kind == 3 && i + 1 < root.blocks.length && root.blocks[i + 1].kind == 3 ? 2px * root.zoom : 12px * root.zoom;
+            padding-left: b.kind == 9 ? 0px : 32px * root.zoom; padding-right: b.kind == 9 ? 16px : 40px * root.zoom;
+            padding-top: i == 0 ? (b.kind == 9 ? 8px : 20px * root.zoom) : 0px;
+            // 同一串清單的項目之間靠緊；原文的行之間不留空
+            padding-bottom: b.kind == 9 ? (i + 1 == root.blocks.length ? 12px : 0px) : b.kind == 3 && i + 1 < root.blocks.length && root.blocks[i + 1].kind == 3 ? 2px * root.zoom : 12px * root.zoom;
+            // 原文的一行：行號、原始碼
+            if b.kind == 9: Rectangle {
+                property <length> gutter: ruler.preferred-width / 10 * b.level + 24px;
+                min-height: max(number.preferred-height, source.preferred-height) + 2px * root.zoom;
+                number := Text { x: 0; y: 1px * root.zoom; width: parent.gutter - 12px; text: b.text; font-family: Theme.mono; font-size: 13px * root.zoom; color: Theme.muted-fg; horizontal-alignment: right; }
+                TouchArea { x: parent.gutter; width: max(0px, parent.width - self.x); mouse-cursor: MouseCursor.text; }
+                source := StyledText { x: parent.gutter; y: 1px * root.zoom; width: max(0px, parent.width - self.x); text: b.rich; max-lines: root.tag + i; default-font-family: Theme.mono; default-font-size: 13px * root.zoom; default-color: Theme.fg; }
+            }
             if b.kind == 1: Rich {
-                text: b.rich; plain: b.plain; bold: true; align: b.align; lh: min(Theme.reading-lh, 1.3);
+                text: b.rich; tag: root.tag + i; align: b.align; lh: min(Theme.reading-lh, 1.3);
                 font-size: Theme.reading-size * root.zoom / 15px * (b.level == 1 ? 26px : b.level == 2 ? 21px : b.level == 3 ? 18px : 16px);
                 link(l) => { root.link(l); }
             }
-            if b.kind == 0: Rich { text: b.rich; plain: b.plain; align: b.align; font-size: Theme.reading-size * root.zoom; link(l) => { root.link(l); } }
+            if b.kind == 0: Rich { text: b.rich; tag: root.tag + i; align: b.align; font-size: Theme.reading-size * root.zoom; link(l) => { root.link(l); } }
             if b.kind == 3: Rich {
                 property <float> item-lh: min(Theme.reading-lh, 1.35);
-                text: b.rich; plain: b.plain; align: b.align; lh: self.item-lh; font-size: Theme.reading-size * root.zoom; indent: ((b.level - 1) * 20px + 28px) * root.zoom;
+                text: b.rich; tag: root.tag + i; align: b.align; lh: self.item-lh; font-size: Theme.reading-size * root.zoom; indent: ((b.level - 1) * 20px + 28px) * root.zoom;
                 link(l) => { root.link(l); }
                 Marker { x: (b.level - 1) * 20px * root.zoom; y: 0; text: b.text; font-size: Theme.reading-size * root.zoom; lh: parent.item-lh; zoom: root.zoom; }
             }
             if b.kind == 4: Rich {
-                text: b.rich; plain: b.plain; align: b.align; font-size: Theme.reading-size * root.zoom; indent: 15px * root.zoom; text-color: Theme.muted-fg;
+                text: b.rich; tag: root.tag + i; align: b.align; font-size: Theme.reading-size * root.zoom; indent: 15px * root.zoom; text-color: Theme.muted-fg;
                 link(l) => { root.link(l); }
                 Rectangle { x: 0; y: 0; width: 3px * root.zoom; height: parent.height; border-radius: 1px; background: Theme.primary.with-alpha(0.5); }
             }
             if b.kind == 2: Rectangle {
                 background: Theme.muted; border-radius: 6px;
                 min-height: code.preferred-height + 24px;
-                VerticalLayout { padding: 12px; code := TextInput { text: b.text; read-only: true; single-line: false; wrap: word-wrap; font-family: Theme.mono; font-size: 13px * root.zoom; color: b.marked ? transparent : Theme.fg; } }
-                // 搜尋命中：改由能標底色的文字畫（同字型、字級、寬度）
-                if b.marked: StyledText { x: 12px; y: 12px; width: parent.width - 24px; height: parent.height - 24px; text: b.rich; default-font-family: Theme.mono; default-font-size: 13px * root.zoom; default-color: Theme.fg; }
+                TouchArea { mouse-cursor: MouseCursor.text; }
+                VerticalLayout { padding: 12px; code := StyledText { text: b.rich; max-lines: root.tag + i; default-font-family: Theme.mono; default-font-size: 13px * root.zoom; default-color: Theme.fg; } }
             }
             if b.kind == 5: Rectangle { height: 1px; background: Theme.border; }
-            if b.kind == 7: MdTable { rows: b.rows; cols: b.cols; min-em: b.min-em; font-size: Theme.reading-size * root.zoom; zoom: root.zoom; link-clicked(l) => { root.link(l); } }
+            if b.kind == 7: MdTable { tag: root.tag + i; scrollbar-pressed => { root.no-select(); } rows: b.rows; cols: b.cols; min-em: b.min-em; font-size: Theme.reading-size * root.zoom; zoom: root.zoom; link-clicked(l) => { root.link(l); } }
             if (b.kind == 6 || b.kind == 8) && b.img-w > 0px: Rectangle {
                 min-height: min(b.img-w * root.zoom, self.width) * b.img-h / max(1px, b.img-w);
                 DiagramImage { code: b.kind == 8 ? b.text : ""; base: b.image; width: min(b.img-w * root.zoom, parent.width); height: self.width * b.img-h / max(1px, b.img-w); }

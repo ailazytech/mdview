@@ -960,9 +960,6 @@ impl Item for TextInput {
             }
             MouseEvent::Released { button: PointerEventButton::Left, .. } => {
                 self.as_ref().pressed.set(0);
-                let (a, c) = self.selection_anchor_and_cursor();
-                let selected = SharedString::from(&self.text()[a.min(c)..a.max(c)]);
-                LAST_SELECTION.with(|s| *s.borrow_mut() = selected);
                 self.copy_clipboard(window_adapter, Clipboard::SelectionClipboard);
                 #[cfg(any(target_os = "android", target_os = "ios"))]
                 self.ensure_focus_and_ime(window_adapter, self_rc);
@@ -2639,13 +2636,3 @@ pub unsafe extern "C" fn slint_cpp_text_item_fontmetrics(
         core::ptr::write(out, slint_text_item_fontmetrics(window_adapter, self_ref, &self_rc));
     }
 }
-
-crate::thread_local! {
-    static LAST_SELECTION: core::cell::RefCell<SharedString> = Default::default();
-}
-
-/// 最後一次在文字框放開滑鼠時選著的字（沒選就是空的），並清掉紀錄
-pub fn take_last_selection() -> SharedString { LAST_SELECTION.with(|s| core::mem::take(&mut *s.borrow_mut())) }
-
-/// 同上但不清掉（狀態列顯示「選取 N 字」用）
-pub fn last_selection() -> SharedString { LAST_SELECTION.with(|s| s.borrow().clone()) }

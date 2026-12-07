@@ -19,6 +19,9 @@ export component MdTable inherits Rectangle {
     // 文章內搜尋：這張表格裡有結果（左邊一條細線；格子裡的字不能標底色）
     in property <bool> hit: false;
     callback link-clicked(string);
+    callback scrollbar-pressed();
+    // 框選用的標記：整張表格的格子都一樣，照順序數第幾格
+    in property <int> tag;
     property <length> pad: 10px * root.zoom;
     property <length> min-total: root.min-em * root.font-size + root.cols.length * 2 * root.pad;
     property <length> view-w: max(root.width, root.min-total);
@@ -48,30 +51,13 @@ export component MdTable inherits Rectangle {
                         horizontal-stretch: root.cols[ci].pref;
                         // 高度用文字「在這個寬度下」的實際高度（不靠版面自己猜），換行後才不會被截掉或留一大塊空白
                         min-height: st.preferred-height + 14px * root.zoom;
-                        // 拖曳選取：底下墊文字透明的唯讀 TextInput（做法見 preview.slint 的 RichText）
-                        TextInput {
-                            x: root.pad;
-                            y: 7px * root.zoom;
-                            width: parent.width - 2 * root.pad;
-                            height: st.preferred-height;
-                            text: cell.plain;
-                            read-only: true;
-                            single-line: false;
-                            wrap: word-wrap;
-                            font-size: root.font-size;
-                            font-family: Theme.sans;
-                            font-weight: row.head ? 700 : 400;
-                            horizontal-alignment: cell.align == 1 ? center : cell.align == 2 ? right : left;
-                            color: transparent;
-                            selection-background-color: Theme.selection;
-                            selection-foreground-color: transparent;
-                            text-cursor-width: 0px;
-                        }
+                        TouchArea { mouse-cursor: MouseCursor.text; }
                         st := StyledText {
                             x: root.pad;
                             y: 7px * root.zoom;
                             width: parent.width - 2 * root.pad;
                             text: cell.rich;
+                            max-lines: root.tag;
                             default-color: Theme.fg;
                             default-font-size: root.font-size;
                             default-font-family: Theme.sans;
@@ -107,7 +93,7 @@ export component MdTable inherits Rectangle {
         drag := TouchArea {
             property <length> start-x;
             pointer-event(e) => {
-                if (e.kind == PointerEventKind.down) { self.start-x = fl.content-x; }
+                if (e.kind == PointerEventKind.down) { self.start-x = fl.content-x; root.scrollbar-pressed(); }
             }
             moved => {
                 if (self.pressed) {

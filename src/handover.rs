@@ -1,5 +1,14 @@
 //! `mdview` 和轉交小程式 `mdview-open` 共用的部分，只用 std 和 Windows API：
-//! 資料夾位置、把路徑交給常駐的行程、perf.log 每行的時間和版本。
+//! 資料夾位置、把路徑交給常駐的行程、問它是哪個建置、perf.log 每行的時間和版本。
+//!
+//! 協定（本機 TCP，一個連線一行問、一行答）。`instance.port` 是「埠號 token」，每一行都帶 token：
+//! - `mdview:<token>:["路徑",…]` → `mdview:ok`
+//! - `mdview:<token>:version?` → `mdview:version <版本> <建置時間> <PID>`
+//! - `mdview:<token>:quit` → `mdview:ok`（存好工作階段、要結束了）或 `mdview:busy`（現在結束不了，沒有結束）
+//! - token 不對或看不懂 → `mdview:denied`
+//!
+//! 舊版常駐：1.1.0 以前的埠號檔只有埠號，照不帶 token 的 `mdview:<指令>` 送；
+//! 1.1.1 以前的只認路徑清單，其他的行讀完不回、直接關連線（＝[`Peer::Legacy`]）。
 
 use std::io::{BufRead, BufReader, Write};
 use std::net::{Ipv4Addr, TcpStream};
@@ -16,24 +25,99 @@ pub fn data_dir() -> PathBuf {
     base.join("mdview")
 }
 
-/// 把路徑交給拿著鎖的那個行程；它回 `mdview:ok` 才算。
-/// `instance.port` 是「埠號 token」，交的時候帶 token（見 `instance.rs`）；只有埠號的是 1.1.0 以前的常駐程式寫的，照舊格式交
-pub fn hand_over(dir: &Path, paths: &[PathBuf]) -> bool {
-    let Ok(text) = std::fs::read_to_string(dir.join("instance.port")) else { return false };
+/// 版本加建置時間：分得出兩個執行檔誰比較新
+#[derive(Debug, Clone, PartialEq)]
+pub struct Build { pub version: String, pub built: u64 }
+
+impl Build {
+    pub fn this() -> Self { Self { version: env!("CARGO_PKG_VERSION").into(), built: env!("MDVIEW_BUILT").parse().unwrap_or(0) } }
+
+    /// 版本號大的比較新；版本號一樣比建置時間。完全一樣不算比較新
+    pub fn newer_than(&self, other: &Build) -> bool {
+        let key = |b: &Build| {
+            let mut n = b.version.split(['.', '-', '+']).map(|p| p.parse::<u64>().unwrap_or(0));
+            ([(); 3].map(|()| n.next().unwrap_or(0)), b.built)
+        };
+        key(self) > key(other)
+    }
+}
+
+/// 問常駐的行程是哪個建置，問到什麼
+#[derive(Debug, PartialEq)]
+pub enum Peer {
+    /// 沒有埠號、連不上
+    Unreachable,
+    /// 連上了但沒在時間內回，或回了看不懂的東西：不知道新舊，不能動它
+    Silent,
+    /// 讀完就關連線：不認得這個問題的舊版
+    Legacy,
+    Running { build: Build, pid: u32 },
+}
+
+impl Peer {
+    /// `me` 該不該取代它
+    pub fn older_than(&self, me: &Build) -> bool {
+        match self { Peer::Legacy => true, Peer::Running { build, .. } => me.newer_than(build), Peer::Unreachable | Peer::Silent => false }
+    }
+}
+
+/// `instance.port`：「埠號 token」。只有埠號的是還沒有 token 的舊版（1.1.0 以前）常駐寫的
+fn endpoint(dir: &Path) -> Option<(u16, Option<String>)> {
+    let text = std::fs::read_to_string(dir.join("instance.port")).ok()?;
     let mut fields = text.split_whitespace();
-    let Some(port) = fields.next().and_then(|s| s.parse::<u16>().ok()) else { return false };
-    let line = match fields.next() {
-        Some(token) => format!("mdview:{token}:{}\n", json_list(paths)),
-        None => format!("mdview:{}\n", json_list(paths)),
+    let port = fields.next()?.parse().ok()?;
+    Some((port, fields.next().map(str::to_string)))
+}
+
+/// `instance.port` 裡記的埠號
+// 轉交小程式用不到
+#[allow(dead_code)]
+pub fn port(dir: &Path) -> Option<u16> { endpoint(dir).map(|(port, _)| port) }
+
+/// 送一個指令、讀一行回覆。`None`＝連不上或送不出去；`Some(Err)`＝等不到回覆；空字串＝對方沒回就關了
+fn exchange(dir: &Path, command: &str) -> Option<std::io::Result<String>> {
+    let (port, token) = endpoint(dir)?;
+    let line = match token {
+        Some(token) => format!("mdview:{token}:{command}\n"),
+        None => format!("mdview:{command}\n"),
     };
-    let Ok(mut stream) = TcpStream::connect_timeout(&(Ipv4Addr::LOCALHOST, port).into(), Duration::from_millis(250)) else { return false };
+    let mut stream = TcpStream::connect_timeout(&(Ipv4Addr::LOCALHOST, port).into(), Duration::from_millis(250)).ok()?;
     // 主執行個體可能還在開視窗：回覆等久一點（連線會排在佇列裡）
     let _ = stream.set_read_timeout(Some(Duration::from_secs(3)));
-    allow_foreground();
-    if stream.write_all(line.as_bytes()).is_err() { return false; }
+    stream.write_all(line.as_bytes()).ok()?;
     let mut reply = String::new();
-    BufReader::new(stream).read_line(&mut reply).is_ok() && reply.trim() == "mdview:ok"
+    Some(BufReader::new(stream).read_line(&mut reply).map(|_| reply.trim().to_string()))
 }
+
+/// 把路徑交給拿著鎖的那個行程；它回 `mdview:ok` 才算
+pub fn hand_over(dir: &Path, paths: &[PathBuf]) -> bool {
+    allow_foreground();
+    matches!(exchange(dir, &json_list(paths)), Some(Ok(r)) if r == "mdview:ok")
+}
+
+pub fn ask_version(dir: &Path) -> Peer {
+    match exchange(dir, "version?") {
+        None => Peer::Unreachable,
+        Some(Err(_)) => Peer::Silent,
+        Some(Ok(r)) if r.is_empty() => Peer::Legacy,
+        Some(Ok(r)) => parse_version(&r).unwrap_or(Peer::Silent),
+    }
+}
+
+// 轉交小程式用不到
+#[allow(dead_code)]
+pub fn version_reply(build: &Build, pid: u32) -> String { format!("mdview:version {} {} {pid}", build.version, build.built) }
+
+fn parse_version(reply: &str) -> Option<Peer> {
+    let mut f = reply.strip_prefix("mdview:version ")?.split(' ');
+    let build = Build { version: f.next()?.into(), built: f.next()?.parse().ok()? };
+    Some(Peer::Running { build, pid: f.next()?.parse().ok()? })
+}
+
+/// 請它結束。回 `false`＝它說現在結束不了。回覆可能還沒送到它就結束了，所以沒回也算送到了，由呼叫端看鎖有沒有放開
+// 轉交小程式用不到
+#[allow(dead_code)]
+pub fn ask_quit(dir: &Path) -> bool { !matches!(exchange(dir, "quit"), Some(Ok(r)) if r == "mdview:busy") }
 
 /// 路徑清單寫成一行 JSON（不是 Unicode 的路徑送不了，略過）
 pub fn json_list(paths: &[PathBuf]) -> String {
@@ -72,9 +156,10 @@ pub fn stamp(line: &str) -> String {
 }
 
 /// 只接在檔尾、不整理（交路徑的行程用：常駐行程可能同時在寫）
-pub fn append(line: &str) {
-    let dir = data_dir();
-    let _ = std::fs::create_dir_all(&dir);
+pub fn append(line: &str) { append_to(&data_dir(), line) }
+
+pub fn append_to(dir: &Path, line: &str) {
+    let _ = std::fs::create_dir_all(dir);
     if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(dir.join("perf.log")) {
         let _ = f.write_all(format!("{}\n", stamp(line)).as_bytes());
     }

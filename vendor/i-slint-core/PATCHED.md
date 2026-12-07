@@ -37,4 +37,8 @@
 
 - `styled_text.rs`：`StyledText::raw_text`（畫面上的字）與 `StyledText::highlighted`（在那串字的位元組區間加 `Style::Background`）。
 - `textlayout/sharedparley/draw.rs`：底色帶了透明度就照它畫，沒帶照原本的淡度。
-- `items/text.rs`：`take_last_selection`（Ctrl+F 帶入選取的字）、`last_selection`（狀態列的選取字數）。
+
+## 跨區塊框選（mdview）
+
+- `textlayout/sharedparley.rs`：`tagged_texts`（列出畫面上 `max-lines` 帶編號的文字元件和位置）、`text_offset_at`（某個點是那個元件裡第幾個位元組）。
+  編號借 `max-lines`：夠大的值不會裁掉任何一行。升級 Slint 時重套，上游若有可選取的 `StyledText` 也要先確認能不能跨元件。

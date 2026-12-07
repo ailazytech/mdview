@@ -235,6 +235,110 @@ pub fn draw_text(
     );
 }
 
+/// mdview：跨區塊框選用。畫面上 `max-lines` 不小於 `from` 的文字元件（`Text`、`StyledText`）：
+/// (max-lines 的值, 視窗座標的範圍, 元件, 看不看得到)。照畫面順序；被裁掉的也列（表格的格子要數得到第幾格）。
+#[cfg(feature = "std")]
+pub fn tagged_texts(
+    window: &crate::api::Window,
+    from: i32,
+) -> Vec<(i32, LogicalRect, crate::item_tree::ItemRc, bool)> {
+    let mut out = Vec::new();
+    let Some(root) = crate::window::WindowInner::from_pub(window).try_component() else {
+        return out;
+    };
+    let mut stack = alloc::vec![crate::item_tree::ItemRc::new_root(root)];
+    while let Some(item) = stack.pop() {
+        let tag = with_render_text(&item, |text| text.max_lines());
+        if let Some(tag) = tag.filter(|tag| *tag >= from) {
+            let geometry = item.geometry();
+            let origin = item.map_to_window(geometry.origin);
+            out.push((tag, LogicalRect::new(origin, geometry.size), item.clone(), item.is_visible()));
+        }
+        // 反著放，拿出來才是畫面上的順序
+        let mut child = item.last_child();
+        while let Some(c) = child {
+            child = c.previous_sibling();
+            stack.push(c);
+        }
+    }
+    out
+}
+
+#[cfg(feature = "std")]
+fn with_render_text<R>(
+    item: &crate::item_tree::ItemRc,
+    f: impl FnOnce(Pin<&dyn crate::item_rendering::RenderText>) -> R,
+) -> Option<R> {
+    if let Some(text) = item.downcast::<crate::items::StyledTextItem>() {
+        return Some(f(text.as_pin_ref()));
+    }
+    if let Some(text) = item.downcast::<crate::items::SimpleText>() {
+        return Some(f(text.as_pin_ref()));
+    }
+    item.downcast::<crate::items::ComplexText>().map(|text| f(text.as_pin_ref()))
+}
+
+/// mdview：`tagged_texts` 給的元件裡，`pos`（元件自己的座標）最接近畫面上字串的第幾個位元組。
+/// `StyledText` 的位置對應 `StyledText::raw_text`。
+#[cfg(feature = "std")]
+pub fn text_offset_at(item: &crate::item_tree::ItemRc, pos: LogicalPoint) -> Option<usize> {
+    let adapter = item.window_adapter()?;
+    let window = adapter.window();
+    let scale_factor =
+        ScaleFactor::new(crate::window::WindowInner::from_pub(window).scale_factor());
+    let size = item.geometry().size;
+    let cursor = PhysicalPoint::new(pos.x * scale_factor.get(), pos.y * scale_factor.get());
+    with_render_text(item, |text| {
+        let builder = shaping_builder(text, Some(item), text.wrap(), scale_factor);
+        let (horizontal_align, vertical_align) = text.alignment();
+        // 樣式文字的段落沒有記在整串裡的位置，另外算（和 `get_raw_text` 一致）
+        let starts: Vec<usize> = match text.text() {
+            PlainOrStyledText::Styled(styled) => {
+                let mut at = 0;
+                styled
+                    .paragraphs
+                    .iter()
+                    .map(|p| {
+                        let start = at;
+                        let end = at + p.text.len();
+                        at = if end == 0 { 0 } else { end + 1 };
+                        start
+                    })
+                    .collect()
+            }
+            PlainOrStyledText::Plain(_) => Vec::new(),
+        };
+        with_text_layout(
+            None,
+            Some(item),
+            text,
+            &builder,
+            LayoutOptions {
+                horizontal_align,
+                vertical_align,
+                max_height: Some(size.height_length()),
+                max_width: Some(size.width_length()),
+                max_lines: None,
+                text_overflow: text.overflow(),
+            },
+            window,
+            |layout| {
+                let paragraph = layout.paragraph_by_y(cursor.y_length())?;
+                let index = layout.paragraphs.iter().position(|p| core::ptr::eq(p, paragraph))?;
+                let local = parley::editing::Cursor::from_point(
+                    &paragraph.layout,
+                    cursor.x,
+                    (cursor.y_length() - layout.y_offset - paragraph.y).get(),
+                )
+                .index();
+                Some(starts.get(index).copied().unwrap_or(paragraph.range.start) + local)
+            },
+        )
+        .flatten()
+    })
+    .flatten()
+}
+
 #[cfg(feature = "std")]
 pub fn link_under_cursor(
     scale_factor: ScaleFactor,

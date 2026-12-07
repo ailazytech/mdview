@@ -120,6 +120,8 @@ strings! {
     AutostartFailed: "寫不進登入啟動：{0}", "Could not set start at sign-in: {0}", "サインイン時の起動を設定できません：{0}", "로그인 시 시작을 설정할 수 없음: {0}";
     TrayOpen: "開啟", "Open", "開く", "열기";
     TrayQuit: "結束", "Quit", "終了", "종료";
+    Replaced: "已換成新版（舊版 {0} 已結束）", "Switched to the new version (old version {0} closed)", "新しいバージョンに切り替えました（旧バージョン {0} は終了）", "새 버전으로 바꿨습니다 (이전 버전 {0} 종료됨)";
+    ReplacedOld: "已換成新版（舊版已結束）", "Switched to the new version (old version closed)", "新しいバージョンに切り替えました（旧バージョンは終了）", "새 버전으로 바꿨습니다 (이전 버전 종료됨)";
     TrayFailed: "系統匣圖示建不起來：{0}", "Could not create the tray icon: {0}", "トレイアイコンを作成できません：{0}", "트레이 아이콘을 만들 수 없음: {0}";
 
     // 開檔、分頁、連結
@@ -149,6 +151,8 @@ strings! {
     JsonErrorAt: "第 {0} 行第 {1} 欄：{2}", "Line {0}, column {1}: {2}", "{0} 行 {1} 列：{2}", "{0}행 {1}열: {2}";
     Formatting: "格式化中…", "Formatting…", "整形中…", "서식 정리 중…";
     Arranging: "整理中…", "Preparing…", "準備中…", "준비 중…";
+    Copied: "已複製", "Copied", "コピーしました", "복사했습니다";
+    Copying: "複製中…", "Copying…", "コピー中…", "복사 중…";
     CopiedAll: "已複製整份 JSON", "Copied the whole JSON", "JSON 全体をコピーしました", "전체 JSON을 복사했습니다";
     CopiedKey: "已複製鍵", "Key copied", "キーをコピーしました", "키를 복사했습니다";
     CopiedValue: "已複製值", "Value copied", "値をコピーしました", "값을 복사했습니다";

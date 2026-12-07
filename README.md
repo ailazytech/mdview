@@ -38,7 +38,9 @@ Do the same for `.markdown` and `.json` if you like. If you move the folder late
 
 ### Updating
 
-While the old version is still running in the background, a newly started copy just hands files to it. Quit it first — right-click the tray icon → **Quit**, or press **Ctrl+Q** — then replace the files.
+Windows can't overwrite a program that is running, so quit MD Viewer first — right-click the tray icon → **Quit**, or press **Ctrl+Q** — then replace the files.
+
+From 1.2.0 on, if you start a newer `mdview.exe` (for example from another folder) while an older copy is still in the tray, the new one takes over: the old copy quits and your windows and tabs open in the new one.
 
 ### Uninstalling
 
@@ -52,6 +54,8 @@ If you added it to "Open with", run `mdview.exe --unregister` once. Quit the app
 - **CJK-friendly emphasis**: `**作業系統：**Windows` and `中文**「重點」**中文` become bold, where strict CommonMark leaves the asterisks as text
 - **Mermaid diagrams** drawn natively and redrawn at the exact pixel size on screen, so thin strokes stay sharp at any zoom
 - Images (PNG, JPEG, GIF, WebP, BMP) relative to the document; links to headings, to other `.md` / `.json` files, and to web pages
+- **Select and copy across the whole document** — paragraphs, lists, quotes, code and tables in one drag (it scrolls at the edges); double-click a word, triple-click a paragraph, Shift+click to extend. Copy what you see (Ctrl+C) or the **Markdown source** behind it (Ctrl+Shift+C)
+- **Source view** (Ctrl+U) with line numbers, selection and search; it keeps your place when you switch back
 - Long documents show the first screen first and fill in the rest in the background
 - Word count in the status bar, counted like Microsoft Word (each CJK character is a word); hover for characters and paragraphs, select text to count the selection
 
@@ -60,6 +64,7 @@ If you added it to "Open with", run `mdview.exe --unregister` once. Quit the app
 - Collapsible tree that only draws the rows you can see; large files (up to 1 GB) are parsed in the background, and syntax errors show the line, column and an excerpt
 - Click to expand / collapse (Alt+click for all children), arrow keys and Enter, expand to a depth, expand / collapse all
 - Right-click to copy a key, value, whole node or path (Ctrl+C value, Ctrl+Shift+C path)
+- Drag across rows to copy that part of the tree as formatted JSON (or as plain text); the source view can be selected by character
 - **Source view** — one-line (minified) files are pretty-printed by default, with a switch back to the original
 - **Source + tree** side by side from a single parse: click a node to jump to its text, click the text to reveal its node
 - **Compare two JSON files**: changed values in amber, added / removed in green / red, a dot on collapsed nodes that hide differences; F7 / Shift+F7 for next / previous
@@ -87,6 +92,9 @@ If you added it to "Open with", run `mdview.exe --unregister` once. Quit the app
 | Ctrl+W / Ctrl+Shift+T | Close tab / reopen closed tab |
 | Ctrl+Tab / Ctrl+Shift+Tab | Next / previous tab |
 | Ctrl+\\ | Split view on / off |
+| Ctrl+C / Ctrl+A | Copy / select all |
+| Ctrl+Shift+C | Markdown: copy the selection as Markdown source · JSON: copy the path |
+| Ctrl+U | Markdown source view on / off |
 | Ctrl+F | Search — Enter / F3 next, Shift+Enter / Shift+F3 previous, Esc close |
 | F7 / Shift+F7 | Next / previous JSON difference |
 | Ctrl+wheel, Ctrl+= / Ctrl+- / Ctrl+0 | Zoom in / out / reset |
@@ -144,9 +152,9 @@ The tests fail on empty strings, mismatched `{0}` placeholders, untranslated Chi
 
 | Crate | What changed | Why |
 |---|---|---|
-| i-slint-backend-winit | Windows redraw region; wait for `DwmFlush` before presenting | Restoring from the taskbar redraws fully; scrolling doesn't tear |
+| i-slint-backend-winit | Windows redraw region; wait for `DwmFlush` before presenting; keep tracking the pointer while the app handles a drag itself | Restoring from the taskbar redraws fully; scrolling doesn't tear; clicking right after a selection lands in the right place |
 | i-slint-renderer-software | Synthetic italic for CJK fonts | Otherwise `*italic*` is invisible in Chinese text |
-| i-slint-core | StyledText only takes mouse events on links; `font@line-height`; inline highlight backgrounds; app-defined background ranges and last selection; shortcuts still work after the focused element is removed | Drag-selecting text, line spacing, `<mark>`, search, shortcuts after switching tabs |
+| i-slint-core | StyledText only takes mouse events on links; `font@line-height`; inline highlight backgrounds; app-defined background ranges; which text element and character is under the pointer; shortcuts still work after the focused element is removed | Selecting across blocks, line spacing, `<mark>`, search, shortcuts after switching tabs |
 | i-slint-common | Background color style for StyledText | Highlights |
 
 The folders also carry a few measurement probes and input tweaks that this app does not use; they are left in place to keep future Slint upgrades easy to compare.

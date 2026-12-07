@@ -149,39 +149,52 @@ impl Harness {
 
     pub fn press_button(&mut self, x: f32, y: f32, button: PointerEventButton) {
         let position = LogicalPosition::new(x, y);
-        self.window.dispatch_event(WindowEvent::PointerMoved { position });
-        self.ctl.pointer_down(x, y, button == PointerEventButton::Left);
-        self.window.dispatch_event(WindowEvent::PointerPressed { position, button });
-        self.window.dispatch_event(WindowEvent::PointerReleased { position, button });
-        if button == PointerEventButton::Left { self.ctl.selection_read(); }
+        self.feed(WindowEvent::PointerMoved { position }, false);
+        self.feed(WindowEvent::PointerPressed { position, button }, false);
+        self.feed(WindowEvent::PointerReleased { position, button }, false);
         self.wait(30);
+    }
+    /// 和真的視窗一樣：框選先看這個事件，沒吃掉才給介面
+    fn feed(&mut self, event: WindowEvent, shift: bool) { crate::select::feed(&self.ctl, &self.ui, event, shift); }
+    #[cfg(test)]
+    pub fn shift_click(&mut self, x: f32, y: f32) {
+        let (position, button) = (LogicalPosition::new(x, y), PointerEventButton::Left);
+        self.feed(WindowEvent::PointerMoved { position }, true);
+        self.feed(WindowEvent::PointerPressed { position, button }, true);
+        self.feed(WindowEvent::PointerReleased { position, button }, true);
+        self.wait(30);
+    }
+    /// 連點 `n` 下
+    #[cfg(test)]
+    pub fn multi_click(&mut self, x: f32, y: f32, n: usize) {
+        self.wait(600);
+        for _ in 0..n { self.click(x, y); }
     }
     pub fn drag(&mut self, x: f32, y: f32, to_x: f32, to_y: f32) {
         let (from, to) = (LogicalPosition::new(x, y), LogicalPosition::new(to_x, to_y));
-        self.window.dispatch_event(WindowEvent::PointerMoved { position: from });
-        self.ctl.pointer_down(x, y, true);
-        self.window.dispatch_event(WindowEvent::PointerPressed { position: from, button: PointerEventButton::Left });
-        self.window.dispatch_event(WindowEvent::PointerMoved { position: to });
-        self.window.dispatch_event(WindowEvent::PointerReleased { position: to, button: PointerEventButton::Left });
-        self.ctl.selection_read();
+        self.feed(WindowEvent::PointerMoved { position: from }, false);
+        self.feed(WindowEvent::PointerPressed { position: from, button: PointerEventButton::Left }, false);
+        self.wait(10);
+        self.feed(WindowEvent::PointerMoved { position: to }, false);
+        self.wait(10);
+        self.feed(WindowEvent::PointerReleased { position: to, button: PointerEventButton::Left }, false);
         self.wait(30);
     }
     /// 按住左鍵分幾步拖到 (`to_x`, `to_y`)，不放開
     pub fn drag_hold(&mut self, x: f32, y: f32, to_x: f32, to_y: f32) {
         let from = LogicalPosition::new(x, y);
-        self.window.dispatch_event(WindowEvent::PointerMoved { position: from });
-        self.ctl.pointer_down(x, y, true);
-        self.window.dispatch_event(WindowEvent::PointerPressed { position: from, button: PointerEventButton::Left });
+        self.feed(WindowEvent::PointerMoved { position: from }, false);
+        self.feed(WindowEvent::PointerPressed { position: from, button: PointerEventButton::Left }, false);
         for i in 1..=8 {
             let t = i as f32 / 8.0;
-            self.window.dispatch_event(WindowEvent::PointerMoved { position: LogicalPosition::new(x + (to_x - x) * t, y + (to_y - y) * t) });
+            self.feed(WindowEvent::PointerMoved { position: LogicalPosition::new(x + (to_x - x) * t, y + (to_y - y) * t) }, false);
             self.wait(10);
         }
     }
     /// 放開 `drag_hold` 按著的左鍵
     #[cfg(test)]
     pub fn release_at(&mut self, x: f32, y: f32) {
-        self.window.dispatch_event(WindowEvent::PointerReleased { position: LogicalPosition::new(x, y), button: PointerEventButton::Left });
+        self.feed(WindowEvent::PointerReleased { position: LogicalPosition::new(x, y), button: PointerEventButton::Left }, false);
         self.wait(100);
     }
     pub fn scroll(&mut self, x: f32, y: f32, dy: f32) {
@@ -276,6 +289,39 @@ pub fn render(args: &[String]) -> Result<(), String> {
             } } }
             "--maximized" => { hn.ui.set_maximized_now(true); hn.wait(30) }
             "--zoom-wheel" => { hn.ui.invoke_zoom_wheel(next.and_then(|s| s.parse().ok()).unwrap_or(1.0)); hn.wait(30) }
+            // 量測框選：拖曳中每次移動到畫完、拖到邊緣自動捲、全選、複製（介面卡多久、多久放進剪貼簿）
+            "--bench-select" => {
+                let ms = |t: std::time::Instant| t.elapsed().as_secs_f64() * 1000.0;
+                let report = |name: &str, mut v: Vec<f64>| { v.sort_by(f64::total_cmp); eprintln!("{name}: 中位 {:.1} ms、最大 {:.1} ms", v[v.len() / 2], v[v.len() - 1]); };
+                let (w, h) = (hn.size.0 as f32 / hn.scale, hn.size.1 as f32 / hn.scale);
+                hn.drag_hold(60.0, 90.0, 70.0, 100.0);
+                let frames = (0..60).map(|i| {
+                    let position = slint::LogicalPosition::new(80.0 + i as f32 * 6.0, 100.0 + (i as f32 * 11.0) % (h - 160.0));
+                    let t = std::time::Instant::now();
+                    crate::select::feed(&hn.ctl, &hn.ui, slint::platform::WindowEvent::PointerMoved { position }, false);
+                    hn.full_frame();
+                    ms(t)
+                }).collect();
+                report("拖曳每格", frames);
+                crate::select::feed(&hn.ctl, &hn.ui, slint::platform::WindowEvent::PointerMoved { position: slint::LogicalPosition::new(w / 2.0, h + 40.0) }, false);
+                let frames = (0..60).map(|_| { let t = std::time::Instant::now(); hn.ctl.auto_scroll(); hn.full_frame(); ms(t) }).collect();
+                report("自動捲動每格", frames);
+                hn.ctl.released();
+                let t = std::time::Instant::now();
+                hn.ctl.select_all(0);
+                eprintln!("全選 {:.1} ms", ms(t));
+                let t = std::time::Instant::now();
+                hn.full_frame();
+                eprintln!("全選後畫一格 {:.1} ms", ms(t));
+                for (name, op) in [("複製", 1), ("複製 Markdown 原文", 2)] {
+                    CLIPBOARD.lock().unwrap().clear();
+                    let t = std::time::Instant::now();
+                    if !hn.ctl.select_act(0, op) { continue; }
+                    let blocked = ms(t);
+                    while CLIPBOARD.lock().unwrap().is_empty() && ms(t) < 20_000.0 { hn.wait(1) }
+                    eprintln!("{name}：介面卡 {blocked:.1} ms、進剪貼簿 {:.1} ms、{} 位元組", ms(t), CLIPBOARD.lock().unwrap().len());
+                }
+            }
             // 量測：開檔到畫完、之後每次切分頁（含重新解析與整個畫面重畫）
             "--bench-switch" => for round in 0..next.and_then(|s| s.parse().ok()).unwrap_or(10) {
                 let n = slint::Model::row_count(&hn.ui.get_tabs()) as i32;
@@ -454,9 +500,51 @@ mod tests {
         search_events(&mut hn, &dir);
         split_events(&mut hn, &dir);
         count_events(&mut hn, &dir);
+        select_events(&mut hn, &dir);
+        json_select_events(&mut hn, &dir);
         language_events(&mut hn, &dir);
         window_events(&mut hn, &dir);
         drag_back_events(&mut hn, &dir);
+        takeover_events(&mut hn, &dir);
+    }
+
+    /// 比較新的建置啟動：常駐的收到請求先存工作階段再結束；新的照紀錄還原、開帶來的檔案。放最後（它把視窗全換掉）
+    fn takeover_events(hn: &mut Harness, dir: &std::path::Path) {
+        use crate::handover::Build;
+        use crate::instance::{self, Instance};
+        use crate::windows;
+        let data = hn.ctl.shared.dir.clone();
+        for c in windows::all().into_iter().filter(|c| c.id != hn.ctl.id) { windows::remove(c.id); }
+        let (kept, new) = (dir.join("t-kept.md"), dir.join("t-new.md"));
+        std::fs::write(&kept, "# kept\n").unwrap();
+        std::fs::write(&new, "# new\n").unwrap();
+        hn.ctl.open_paths(vec![kept.clone()]);
+        let before = names(&hn.ctl);
+
+        let Instance::Primary(mut guard) = instance::acquire(&data, &[], false) else { panic!("應該是主執行個體") };
+        let old = Build { built: 0, ..Build::this() };
+        instance::listen(guard.listener.take(), old, |_| panic!("要接手，不是交檔"), || instance::on_ui_thread(windows::quit));
+        let _ = std::fs::remove_file(data.join("session.json"));
+        let (d, files) = (data.clone(), vec![new.clone()]);
+        let starting = std::thread::spawn(move || instance::acquire_as(&d, &files, false, &Build::this, &|_, _| Err("不該從外面結束".into())));
+        // 常駐端：處理結束的請求（存好紀錄），結束時放鎖
+        for _ in 0..100 { if data.join("session.json").exists() { break; } hn.wait(20); }
+        assert!(data.join("session.json").exists(), "結束前存了工作階段");
+        drop(guard);
+        let Instance::Primary(guard) = starting.join().unwrap() else { panic!("應該接手") };
+        assert_eq!(guard.replaced, Some(Some(env!("CARGO_PKG_VERSION").to_string())));
+
+        windows::remove(hn.ctl.id);
+        let ui = AppWindow::new().unwrap();
+        let ctl = crate::app::setup(&ui, data, vec![new.clone()]);
+        ctl.announce_takeover(guard.replaced.clone().unwrap());
+        let mut want = before;
+        want.push("t-new.md".into());
+        assert_eq!(names(&ctl), want, "紀錄裡的分頁加上帶來的檔案");
+        assert_eq!(shown(&ctl), "t-new.md");
+        assert!(ui.get_status().contains("已換成新版") && ui.get_status().contains(env!("CARGO_PKG_VERSION")), "{}", ui.get_status());
+        ctl.announce_takeover(None);
+        assert_eq!(ui.get_status(), "已換成新版（舊版已結束）");
     }
 
     fn names(c: &crate::app::Ctl) -> Vec<String> {
@@ -831,6 +919,274 @@ mod tests {
         until(hn, "5 個節點 · 13 B");
     }
 
+    /// 剪貼簿的內容。Windows 上放進去的是 CRLF（見 `select::platform_newlines`），這裡換回 LF 再比
+    fn clip() -> String { super::CLIPBOARD.lock().unwrap().replace("\r\n", "\n") }
+    fn close_all(hn: &mut Harness) { while slint::Model::row_count(&hn.ui.get_tabs()) > 0 { hn.ctl.close(0); } hn.wait(50); }
+    /// 第 `c` 欄畫面上某一段的範圍
+    fn rect(hn: &Harness, c: usize, item: u32, part: u32) -> (f32, f32, f32, f32) {
+        hn.ctl.text_rect(c, item, part).unwrap_or_else(|| panic!("畫面上沒有 {item}/{part}"))
+    }
+    /// 從 (item, part) 的開頭拖到 (item2, part2) 的結尾
+    fn drag_over(hn: &mut Harness, a: (u32, u32), z: (u32, u32)) {
+        let (from, to) = (rect(hn, 0, a.0, a.1), rect(hn, 0, z.0, z.1));
+        hn.wait(600);
+        hn.drag(from.0 + 0.5, from.1 + 8.0, (to.0 + to.2 - 2.0).min(760.0), to.1 + to.3 - 4.0);
+    }
+    fn copied(hn: &mut Harness) -> String { super::CLIPBOARD.lock().unwrap().clear(); hn.chord(false, "c"); clip() }
+    fn copied_source(hn: &mut Harness) -> String { super::CLIPBOARD.lock().unwrap().clear(); hn.chord(true, "C"); clip() }
+    fn kind(hn: &Harness, i: usize) -> i32 { slint::Model::row_data(&hn.ui.get_blocks(), i).map_or(-1, |b| b.kind) }
+
+    /// md 的框選、複製、複製 Markdown 原文、原文模式
+    fn select_events(hn: &mut Harness, dir: &std::path::Path) {
+        close_all(hn);
+        let md = dir.join("sel.md");
+        let source = "# 標題\n\n**bold** 後面的字。\n\n- 甲項\n- 乙項\n\n```\nlet a = 1;\nlet b = 2;\n```\n\n| 欄一 | 欄二 |\n|---|---|\n| 一 | 二 |\n\n[另一份](sel2.md) 尾。\n";
+        std::fs::write(&md, source).unwrap();
+        std::fs::write(dir.join("sel2.md"), "# 另一份\n").unwrap();
+        hn.ctl.open_paths(vec![md.clone()]);
+        hn.wait(300);
+
+        // 段落 → 清單 → 程式碼
+        drag_over(hn, (1, 0), (4, 0));
+        assert_eq!(copied(hn), "bold 後面的字。\n\n• 甲項\n• 乙項\n\nlet a = 1;\nlet b = 2;");
+        assert_eq!(copied_source(hn), "**bold** 後面的字。\n\n- 甲項\n- 乙項\n\n```\nlet a = 1;\nlet b = 2;\n```");
+        assert!(hn.ui.get_count().starts_with("選取 "), "{}", hn.ui.get_count());
+        let spanning = hn.ui.get_count();
+        // Esc 取消；沒有選取時 Ctrl+C 不動剪貼簿
+        hn.press(Key::Escape);
+        assert_eq!(copied(hn), "");
+        assert!(hn.ui.get_count() != spanning && !hn.ui.get_count().starts_with("選取"), "{}", hn.ui.get_count());
+
+        // 雙擊一個詞：原文帶格式符號；三擊整段
+        let p = rect(hn, 0, 1, 0);
+        hn.multi_click(p.0 + 10.0, p.1 + 8.0, 2);
+        assert_eq!(copied(hn), "bold");
+        assert_eq!(copied_source(hn), "**bold**");
+        assert_eq!(hn.ui.get_count(), "選取 1 字 / 共 27 字");
+        hn.multi_click(p.0 + 10.0, p.1 + 8.0, 3);
+        assert_eq!(copied(hn), "bold 後面的字。");
+        assert_eq!(copied_source(hn), "**bold** 後面的字。");
+        // Shift＋點延伸到下面的清單
+        let item = rect(hn, 0, 3, 0);
+        hn.wait(600);
+        hn.click(p.0 + 0.5, p.1 + 8.0);
+        hn.shift_click(item.0 + item.2.min(700.0) - 2.0, item.1 + 8.0);
+        assert_eq!(copied(hn), "bold 後面的字。\n\n• 甲項\n• 乙項");
+
+        // 表格：同列 Tab、換列換行；原文擴大成整個表格
+        drag_over(hn, (5, 0), (5, 3));
+        assert_eq!(copied(hn), "欄一\t欄二\n一\t二");
+        assert_eq!(copied_source(hn), "| 欄一 | 欄二 |\n|---|---|\n| 一 | 二 |");
+        drag_over(hn, (5, 2), (5, 2));
+        assert_eq!(copied(hn), "一");
+        assert_eq!(copied_source(hn), "| 欄一 | 欄二 |\n|---|---|\n| 一 | 二 |");
+
+        // 全選：複製整份；原文一字不差
+        hn.chord(false, "a");
+        assert_eq!(copied(hn), "標題\n\nbold 後面的字。\n\n• 甲項\n• 乙項\n\nlet a = 1;\nlet b = 2;\n\n欄一\t欄二\n一\t二\n\n另一份 尾。");
+        assert_eq!(copied_source(hn), source);
+        assert_eq!(hn.ui.get_count(), "選取 27 字 / 共 27 字");
+
+        // 右鍵：有選取、沒選取
+        let h = rect(hn, 0, 0, 0);
+        hn.press_button(h.0 + 5.0, h.1 + 5.0, PointerEventButton::Right);
+        assert!(hn.ui.get_menu_open());
+        assert_eq!(hn.ui.get_menu_selection(), 1);
+        hn.press(Key::Escape);
+        hn.press(Key::Escape);
+        hn.press_button(h.0 + 5.0, h.1 + 5.0, PointerEventButton::Right);
+        assert_eq!((hn.ui.get_menu_open(), hn.ui.get_menu_selection()), (true, 0));
+        // 第二項：複製整份 Markdown 原文
+        super::CLIPBOARD.lock().unwrap().clear();
+        hn.click(h.0 + 40.0, h.1 + 5.0 + 46.0);
+        assert_eq!(clip(), source);
+
+        // 按著拖過連結是選取、不開連結；原地點一下照樣開
+        let link = rect(hn, 0, 6, 0);
+        hn.wait(600);
+        hn.drag(link.0 + 8.0, link.1 + 8.0, link.0 + 30.0, link.1 + 8.0);
+        assert_eq!(slint::Model::row_count(&hn.ui.get_tabs()), 1, "拖曳不能開連結");
+        assert!(!copied(hn).is_empty());
+        hn.wait(600);
+        hn.click(link.0 + 8.0, link.1 + 8.0);
+        hn.wait(200);
+        assert_eq!(slint::Model::row_count(&hn.ui.get_tabs()), 2, "點連結");
+
+        // 長文件：選取捲出畫面再回來還在
+        close_all(hn);
+        let long = dir.join("sellong.md");
+        let text: String = (0..300).map(|i| format!("段落 {i}\n\n")).collect();
+        std::fs::write(&long, &text).unwrap();
+        hn.ctl.open_paths(vec![long]);
+        hn.wait(500);
+        drag_over(hn, (0, 0), (2, 0));
+        let first = "段落 0\n\n段落 1\n\n段落 2";
+        assert_eq!(copied(hn), first);
+        hn.press(Key::End);
+        hn.wait(200);
+        hn.press(Key::Home);
+        hn.wait(200);
+        assert_eq!(copied(hn), first);
+        // Ctrl+F 帶單行選取
+        drag_over(hn, (1, 0), (1, 0));
+        hn.chord(false, "f");
+        assert_eq!(hn.ui.get_find_text(), "段落 1");
+        hn.press(Key::Escape);
+        hn.press(Key::Escape);
+        // 拖到下緣外會自己捲
+        let p = rect(hn, 0, 0, 0);
+        hn.wait(600);
+        hn.drag_hold(p.0 + 0.5, p.1 + 8.0, p.0 + 200.0, 640.0);
+        hn.wait(600);
+        assert!(hn.ui.get_scroll_y() < -300.0, "自動捲動：{}", hn.ui.get_scroll_y());
+        hn.release_at(p.0 + 200.0, 640.0);
+        let got = copied(hn);
+        assert!(got.starts_with("段落 0\n\n") && got.contains("段落 20\n\n"), "{}", &got[got.len().saturating_sub(60)..]);
+
+        // 原文模式：Ctrl+U、行號、位置接得上、再切回來
+        hn.press(Key::Home);
+        hn.press(Key::Escape);
+        hn.press(Key::PageDown);
+        hn.press(Key::PageDown);
+        hn.wait(200);
+        let top = hn.ctl.top_item(&hn.ui, 0).unwrap();
+        assert!(top > 5);
+        hn.chord(false, "u");
+        hn.wait(200);
+        assert!(hn.ui.get_source_on() && hn.ui.get_can_source());
+        assert_eq!(kind(hn, 0), crate::preview::SOURCE);
+        assert_eq!(slint::Model::row_count(&hn.ui.get_blocks()), text.lines().count());
+        let line = hn.ctl.top_item(&hn.ui, 0).unwrap();
+        assert!(line.abs_diff(top * 2) <= 2, "預覽第 {top} 塊 → 原文第 {line} 行");
+        // 原文裡框選、複製就是原文
+        drag_over(hn, (line as u32 + 2, 0), (line as u32 + 4, 0));
+        let got = copied(hn);
+        assert_eq!(got.matches('\n').count(), 2, "{got:?}");
+        assert!(text.contains(&got));
+        hn.chord(false, "a");
+        assert_eq!(copied(hn), text.strip_suffix('\n').unwrap(), "最後的換行不算一行");
+        // 字數照預覽
+        assert!(hn.ui.get_count().contains("共 900 字") || hn.ui.get_count().contains("900"), "{}", hn.ui.get_count());
+        hn.press(Key::Escape);
+        // 搜尋
+        hn.chord(false, "f");
+        for ch in "299".chars() { hn.type_text(ch); }
+        hn.wait(500);
+        hn.press(Key::Return);
+        hn.wait(300);
+        assert_eq!(hn.ui.get_find_count(), "1/1");
+        assert!(hn.ui.get_scroll_y() < -1000.0);
+        hn.press(Key::Escape);
+        // 工作階段記得
+        hn.ctl.save_session();
+        let s: crate::state::Session = crate::state::load(&dir.join("data/session.json"));
+        assert_eq!(s.tabs[0].raw, 1);
+        hn.press(Key::Home);
+        hn.wait(100);
+        hn.chord(false, "u");
+        hn.wait(200);
+        assert!(!hn.ui.get_source_on() && kind(hn, 0) == crate::preview::PARAGRAPH);
+        // 分頁右鍵「在右側開原文」
+        hn.ctl.tab_act(0, 2);
+        hn.wait(300);
+        assert!(hn.ui.get_split());
+        assert_eq!(slint::Model::row_data(&hn.ui.get_r_blocks(), 0).unwrap().kind, crate::preview::SOURCE);
+        assert_eq!(kind(hn, 0), crate::preview::PARAGRAPH);
+        // 兩欄各自選取，Ctrl+C 複製有焦點的那一欄
+        let (l, r) = (rect(hn, 0, 0, 0), rect(hn, 1, 2, 0));
+        hn.wait(600);
+        hn.multi_click(l.0 + 5.0, l.1 + 8.0, 3);
+        assert_eq!(copied(hn), "段落 0");
+        hn.multi_click(r.0 + 5.0, r.1 + 8.0, 3);
+        assert_eq!(copied(hn), "段落 1");
+        hn.click(l.0 + 700.0_f32.min(l.2 - 2.0).min(300.0), 500.0);
+        hn.ctl.split_act(5);
+        hn.wait(100);
+    }
+
+    /// JSON 原文和樹的框選
+    fn json_select_events(hn: &mut Harness, dir: &std::path::Path) {
+        close_all(hn);
+        let long = "長".repeat(150);
+        let text = format!("{{\"a\":{{\"x\":1,\"y\":[1,2,3]}},\"b\":\"hello world\",\"c\":true,\"long\":\"{long}\"}}\n");
+        let j = dir.join("sel.json");
+        std::fs::write(&j, &text).unwrap();
+        hn.ctl.open_paths(vec![j]);
+        hn.wait(300);
+        let rows = |hn: &Harness| slint::Model::row_count(&*hn.ctl.json[0]);
+        let value = |s: &str| serde_json::from_str::<serde_json::Value>(s).unwrap_or_else(|e| panic!("{e}: {s}"));
+        let whole = value(&text);
+        // 列：0 { 、1 a、2 x、3 y、4 b、5 c、6 long
+        assert_eq!(rows(hn), 7);
+        let drag = |hn: &mut Harness, a: (u32, u32), z: (u32, u32)| {
+            let (from, to) = (rect(hn, 0, a.0, a.1), rect(hn, 0, z.0, z.1));
+            hn.wait(600);
+            hn.drag(from.0 + 0.5, from.1 + from.3 / 2.0, (to.0 + to.2 - 1.0).min(760.0), to.1 + to.3 / 2.0);
+        };
+        // 一列裡的一部分：純文字
+        let v = rect(hn, 0, 4, 1);
+        hn.wait(600);
+        hn.drag(v.0 + 10.0, v.1 + v.3 / 2.0, v.0 + 45.0, v.1 + v.3 / 2.0);
+        let part = copied(hn);
+        assert!(!part.is_empty() && "\"hello world\"".contains(&part) && part.len() < 10, "{part:?}");
+        assert_eq!(rows(hn), 7);
+        // 兩個同層屬性
+        drag(hn, (4, 0), (5, 1));
+        let got = copied(hn);
+        assert_eq!(got, "{\n  \"b\": \"hello world\",\n  \"c\": true\n}");
+        // 收合的容器開頭列＋下一列：整個容器
+        let y = rect(hn, 0, 3, 0);
+        assert_eq!(rows(hn), 7);
+        drag(hn, (3, 0), (4, 1));
+        let got = value(&copied(hn));
+        assert_eq!(got, serde_json::json!({ "a": { "y": [1, 2, 3] }, "b": "hello world" }), "跨層");
+        // 原地按下放開照樣展開
+        hn.wait(600);
+        hn.click(y.0 + 2.0, y.1 + y.3 / 2.0);
+        assert_eq!(rows(hn), 10);
+        // 陣列元素：4、5、6 是 y 的三個元素
+        drag(hn, (4, 1), (5, 1));
+        let got = copied(hn);
+        assert_eq!(value(&got), serde_json::json!([1, 2]), "{got}");
+        assert!(got.contains('\n'));
+        // 容器開頭列帶整個容器
+        drag(hn, (1, 0), (2, 1));
+        assert_eq!(value(&copied(hn)), serde_json::json!({ "a": whole["a"] }));
+        // 右鍵：跨列選取多「複製」「複製為純文字」
+        drag(hn, (7, 0), (8, 1));
+        let r = rect(hn, 0, 7, 0);
+        hn.press_button(r.0 + 2.0, r.1 + r.3 / 2.0, PointerEventButton::Right);
+        assert_eq!((hn.ui.get_menu_open(), hn.ui.get_menu_selection()), (true, 2));
+        super::CLIPBOARD.lock().unwrap().clear();
+        hn.click(r.0 + 40.0, r.1 + r.3 / 2.0 + 46.0);
+        assert_eq!(clip(), "b: \"hello world\"\nc: true");
+        // 全選樹：整份
+        hn.chord(false, "a");
+        assert_eq!(value(&copied(hn)), whole);
+
+        // 原文（照檔案原樣，格式化關）：折行切開的接回去
+        hn.ctl.json_act(0, 6, 0);
+        hn.wait(200);
+        for formatted in [None, Some(())] {
+            if formatted.is_some() { hn.ctl.json_act(0, 26, 0); hn.wait(300); }
+            hn.chord(false, "a");
+            let all = copied(hn);
+            if hn.ui.get_json_formatted() {
+                assert_eq!(value(&all), whole);
+                assert!(all.lines().any(|l| l.contains(&long)), "長字串沒有被折行切開");
+            } else {
+                assert_eq!(all, text);
+            }
+            // 跨折行的列拖曳：沒有多出來的換行
+            let n = rows(hn) as u32;
+            let first = (0..n).find(|&i| hn.ctl.json[0].text_of(i, 0).is_some_and(|t| t.contains("長"))).unwrap();
+            drag(hn, (first, 0), (first + 1, 0));
+            let got = copied(hn);
+            assert!(!got.contains('\n') && got.contains("長長"), "{got:?}");
+        }
+        close_all(hn);
+    }
+
     /// 左右分割：開關、焦點欄點分頁、分隔線、同步捲動與展開、差異、同一個檔案的樹和原文
     fn split_events(hn: &mut Harness, dir: &std::path::Path) {
         use std::sync::Arc;
@@ -996,7 +1352,7 @@ mod tests {
         hn.wait(200);
         assert_eq!(count(hn), "1/4", "不分大小寫：標題、表格、程式碼、最後一段");
         assert_ne!(block(hn, 0).rich, plain, "命中的區塊有標示");
-        assert!(block(hn, 3).marked, "程式碼區塊");
+        assert!(block(hn, 3).rich != slint::StyledText::from_plain_text(&block(hn, 3).text), "程式碼區塊");
         hn.press(Key::Return);
         hn.press(Key::Return);
         hn.press(Key::Return);
@@ -1080,7 +1436,6 @@ mod tests {
         hn.ctl.open_paths(vec![j.clone()]);
         hn.wait(200);
         let rows = |hn: &Harness| slint::Model::row_count(&*hn.ctl.json[0]);
-        let clip = || super::CLIPBOARD.lock().unwrap().clone();
         let h = hn.ui.get_json_row_h();
         let y = move |i: usize| 68.0 + h * (i as f32 + 0.5);
         assert!(hn.ui.get_is_json());
@@ -1102,6 +1457,8 @@ mod tests {
         hn.press(Key::Return);
         hn.chord(false, "c");
         assert_eq!(clip(), "[\n  10,\n  20\n]");
+        let raw = super::CLIPBOARD.lock().unwrap().clone();
+        assert_eq!(raw.contains("\r\n"), cfg!(windows), "Windows 的剪貼簿用 CRLF：{raw:?}");
         hn.chord(true, "C");
         assert_eq!(clip(), "$.list");
         // 右鍵選單：複製值、複製整個節點

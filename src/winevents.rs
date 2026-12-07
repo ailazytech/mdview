@@ -55,23 +55,26 @@ pub fn apply_geometry(ui: &AppWindow, geometry: Option<WindowState>) {
 /// 真的視窗才有的系統事件
 pub fn install(ui: &AppWindow, ctl: &Rc<Ctl>) {
     let (c, weak) = (ctl.clone(), ui.as_weak());
-    let mut ctrl = false;
+    let (mut ctrl, mut shift) = (false, false);
     let mut pointer = (0.0f32, 0.0f32);
     ui.window().on_winit_window_event(move |_, ev| {
         match ev {
-            WindowEvent::ModifiersChanged(m) => ctrl = m.state().control_key(),
+            WindowEvent::ModifiersChanged(m) => (ctrl, shift) = (m.state().control_key(), m.state().shift_key()),
             // 左右分割：按在哪一欄，焦點就到那一欄
-            WindowEvent::CursorMoved { position, .. } => pointer = (position.x as f32, position.y as f32),
+            // 拖曳框選中：介面不用收移動（不然連結、清單會跟著反應）
+            WindowEvent::CursorMoved { position, .. } => {
+                pointer = (position.x as f32, position.y as f32);
+                if let Some(ui) = weak.upgrade() { let s = ui.window().scale_factor(); if c.pointer_moved(pointer.0 / s, pointer.1 / s) { return EventResult::PreventDefault; } }
+            }
             WindowEvent::MouseInput { state: ElementState::Pressed, button, .. } => {
                 // 拖視窗之前一定先按下：這時才掛，開視窗不用付
                 #[cfg(windows)]
                 if let Some(ui) = weak.upgrade() { win::watch_move(&ui, c.id); }
-                if let Some(ui) = weak.upgrade() { let s = ui.window().scale_factor(); c.pointer_down(pointer.0 / s, pointer.1 / s, *button == MouseButton::Left); }
+                if let Some(ui) = weak.upgrade() { let s = ui.window().scale_factor(); c.press(pointer.0 / s, pointer.1 / s, *button == MouseButton::Left, shift); }
             }
-            // 拖曳選取放開：等介面處理完這個事件再看選了什麼
+            // 框選完放開：介面不用收（不然算成點了一下）
             WindowEvent::MouseInput { state: ElementState::Released, button: MouseButton::Left, .. } => {
-                let id = c.id;
-                slint::Timer::single_shot(std::time::Duration::ZERO, move || { if let Some(c) = crate::windows::get(id) { c.selection_read(); } });
+                if c.released() { return EventResult::PreventDefault; }
             }
             WindowEvent::DroppedFile(p) => { c.open_paths(vec![p.clone()]); }
             WindowEvent::RedrawRequested => crate::startup::redraw(),
@@ -83,6 +86,8 @@ pub fn install(ui: &AppWindow, ctl: &Rc<Ctl>) {
                 });
             }
             WindowEvent::Focused(true) => { crate::windows::touch(&c); c.check_reload(); }
+            // 拖到一半切到別的程式：放開的事件收不到
+            WindowEvent::Focused(false) => c.cancel_drag(),
             WindowEvent::MouseWheel { delta, .. } if ctrl => {
                 let dy = match delta { MouseScrollDelta::LineDelta(_, y) => *y, MouseScrollDelta::PixelDelta(p) => p.y as f32 / 40.0 };
                 if let Some(ui) = weak.upgrade() {

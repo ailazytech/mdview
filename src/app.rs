@@ -77,6 +77,8 @@ pub struct Ctl {
     /// 兩欄的 JSON 列（介面的 ListView 直接讀它）
     pub json: [Rc<crate::json::Pane>; 2],
     pub find: [RefCell<crate::search::Finder>; 2],
+    /// 框選
+    pub select: crate::select::Select,
     pub linked: RefCell<Linked>,
     pub counts: crate::counts::Counts,
 }
@@ -135,6 +137,7 @@ pub fn build(ui: &AppWindow, shared: Rc<Shared>, session: Session, paper: bool) 
         ui: ui.as_weak(),
         json: Default::default(),
         find: Default::default(),
+        select: Default::default(),
         linked: Default::default(),
         counts: Default::default(),
         st: RefCell::new(St {
@@ -156,7 +159,7 @@ pub fn build(ui: &AppWindow, shared: Rc<Shared>, session: Session, paper: bool) 
     if paper { ctl.apply_paper(ui); }
     for c in [LEFT, RIGHT] {
         let col = ctl.col(ui, c);
-        col.set_blocks(ModelRc::new(VecModel::default()));
+        col.set_blocks(ModelRc::new(crate::blocks::BlockModel::default()));
         col.set_json_rows(ModelRc::from(ctl.json[c].clone()));
     }
     wire(ui, &ctl);
@@ -172,6 +175,8 @@ fn wire(ui: &AppWindow, ctl: &Rc<Ctl>) {
     let c = ctl.clone(); ui.on_json_act(move |col, op, n| c.json_act(col as usize, op, n));
     let c = ctl.clone(); ui.on_raw_click(move |col, row, cell| c.raw_click(col as usize, row, cell));
     let c = ctl.clone(); ui.on_find_act(move |col, op| c.find_act(col as usize, op));
+    let c = ctl.clone(); ui.on_select_act(move |col, op| c.select_act(col as usize, op));
+    let c = ctl.clone(); ui.on_no_select(move || c.cancel_drag());
     let c = ctl.clone(); ui.on_link(move |col, l| c.link(col as usize, &l));
     let c = ctl.clone(); ui.on_scrolled(move |col| c.scrolled(col as usize));
     let c = ctl.clone(); ui.on_split_act(move |op| c.split_act(op));
@@ -404,6 +409,17 @@ impl Ctl {
         }
     }
 
+    /// 剛接手舊版常駐：狀態列說一聲，幾秒後換回平常的內容。`old`＝舊版的版本號（舊協定問不到）
+    pub fn announce_takeover(&self, old: Option<String>) {
+        let said = match old { Some(v) => i18n::f(Key::Replaced, &[&v]), None => t(Key::ReplacedOld).to_string() };
+        self.set_status(&said);
+        let id = self.id;
+        slint::Timer::single_shot(std::time::Duration::from_secs(6), move || {
+            // 期間狀態列換過別的字就不動
+            if let Some(c) = windows::get(id) { if c.ui().is_some_and(|ui| ui.get_status() == said.as_str()) { c.show_title(); } }
+        });
+    }
+
     pub fn set_status(&self, s: &str) { if let Some(ui) = self.ui() { ui.set_status(s.into()); ui.set_status_file(SharedString::new()); } }
 
     pub fn refresh_tabs(&self) {
@@ -446,8 +462,12 @@ impl Ctl {
         for c in [LEFT, RIGHT] { if self.st.borrow().tab_of(c).is_some() { self.load_view(c, keep); } }
     }
 
-    pub fn load_view(&self, c: usize, keep: bool) {
+    pub fn load_view(&self, c: usize, keep: bool) { self.load_view_at(c, keep, false) }
+
+    /// `placed`＝捲動位置由呼叫端接手（切換原文模式要對到同一行）
+    pub fn load_view_at(&self, c: usize, keep: bool, placed: bool) {
         let Some(ui) = self.ui() else { return };
+        self.clear_selection(c);
         let col = self.col(&ui, c);
         // 重新載入時保持畫面上的位置（要在清掉舊內容之前讀）
         let shown_y = -col.view_y();
@@ -480,9 +500,13 @@ impl Ctl {
             let text = std::fs::read(&path).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
             let root = path.parent().unwrap_or(Path::new(".")).to_path_buf();
             let name = title_of(&path);
-            crate::loader::show(&ui, self.slot(c), crate::loader::Doc { text, root, name }, keep, keep_y);
+            if self.st.borrow().tabs.get(i).is_some_and(|t| t.raw[c] != 0) {
+                crate::loader::show_source(&ui, self.slot(c), &text);
+            } else {
+                crate::loader::show(&ui, self.slot(c), crate::loader::Doc { text, root, name }, keep, keep_y);
+            }
             self.count_markdown(c, path);
-            self.restore_scroll(c, keep_y, 0);
+            if !placed { self.restore_scroll(c, keep_y, 0); }
             self.update_diff();
         }
         self.find_after_load(c);
@@ -537,7 +561,7 @@ impl Ctl {
         let want = slug(anchor);
         let (mut before, mut total, mut found) = (0.0f32, 0.0f32, None);
         for i in 0..blocks.row_count() {
-            let b = blocks.row_data(i).unwrap();
+            let Some(b) = blocks.row_data(i) else { continue };
             let h = block_weight(&b);
             if found.is_none() && b.kind == 1 && slug(&b.plain) == want { found = Some(before); }
             before += h; total += h;

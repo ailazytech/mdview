@@ -30,8 +30,9 @@ component Marked inherits Rectangle {
     in property <styled-text> text;
     in property <color> ink;
     in property <length> font-size;
+    in property <int> tag;
     clip: true;
-    StyledText { x: 0; y: (parent.height - self.preferred-height) / 2; width: 8000px; height: self.preferred-height; text: root.text; default-color: root.ink; default-font-size: root.font-size; default-font-family: Theme.mono; }
+    StyledText { max-lines: root.tag; x: 0; y: (parent.height - self.preferred-height) / 2; width: 8000px; height: self.preferred-height; text: root.text; default-color: root.ink; default-font-size: root.font-size; default-font-family: Theme.mono; }
 }
 
 component ToolButton inherits TextButton {
@@ -45,6 +46,8 @@ component Row inherits Rectangle {
     in property <length> font-size;
     in property <length> gutter;
     in property <length> char-w;
+    // 框選用的標記：鍵（原文的整行）是它、值是它加一
+    in property <int> tag;
     callback raw-pressed(float);
     callback pressed-left(bool);
     callback pressed-right(length, length);
@@ -67,10 +70,10 @@ component Row inherits Rectangle {
         x: 0; height: parent.height; width: root.gutter - 12px;
         text: root.line.num; font-family: Theme.mono; font-size: root.font-size; color: Theme.muted-fg; horizontal-alignment: right; vertical-alignment: center;
     }
-    if root.line.kind < 0 && root.line.value-hit: Marked { x: root.gutter; width: max(0px, parent.width - self.x - 8px); text: root.line.value-mark; ink: Theme.fg; font-size: root.font-size; }
+    if root.line.kind < 0 && root.line.value-hit: Marked { tag: root.tag; x: root.gutter; width: max(0px, parent.width - self.x - 8px); text: root.line.value-mark; ink: Theme.fg; font-size: root.font-size; }
     if root.line.kind < 0 && !root.line.value-hit: Text {
         x: root.gutter; height: parent.height; width: max(0px, parent.width - self.x - 8px);
-        text: root.line.value; font-family: Theme.mono; font-size: root.font-size; color: Theme.fg; vertical-alignment: center; overflow: elide;
+        text: root.line.value; max-lines: root.tag; font-family: Theme.mono; font-size: root.font-size; color: Theme.fg; vertical-alignment: center; overflow: elide;
     }
     if root.line.arrow > 0: Image {
         x: root.left; y: (parent.height - self.height) / 2; width: root.font-size; height: self.width;
@@ -81,18 +84,20 @@ component Row inherits Rectangle {
         x: root.left + root.step; width: max(0px, parent.width - self.x - 8px);
         key := Text {
             x: 0; height: parent.height; width: root.line.key == "" ? 0px : min(self.preferred-width, parent.width);
+            max-lines: root.tag;
             text: root.line.key == "" ? "" : root.line.key + ":"; font-family: Theme.mono; font-size: root.font-size;
             color: root.line.index ? Theme.muted-fg : Theme.primary; vertical-alignment: center; overflow: elide;
             visible: !root.line.key-hit;
         }
-        if root.line.key-hit: Marked { x: 0; width: key.width + 2px; text: root.line.key-mark; ink: Theme.primary; font-size: root.font-size; }
+        if root.line.key-hit: Marked { tag: root.tag; x: 0; width: key.width + 2px; text: root.line.key-mark; ink: Theme.primary; font-size: root.font-size; }
         if root.line.value-hit: Marked {
+            tag: root.tag + 1;
             x: key.width + (root.line.key == "" ? 0px : root.font-size * 0.6); width: max(0px, parent.width - self.x); text: root.line.value-mark; font-size: root.font-size;
             ink: root.line.kind == 2 ? Theme.olive : root.line.kind == 3 ? Theme.amber : root.line.kind == 4 ? Theme.plum : Theme.stone;
         }
         if !root.line.value-hit: Text {
             x: key.width + (root.line.key == "" ? 0px : root.font-size * 0.6); height: parent.height; width: max(0px, parent.width - self.x);
-            text: root.line.value; font-family: Theme.mono; font-size: root.font-size; vertical-alignment: center; overflow: elide;
+            text: root.line.value; max-lines: root.tag + 1; font-family: Theme.mono; font-size: root.font-size; vertical-alignment: center; overflow: elide;
             color: root.line.kind == 2 ? Theme.olive : root.line.kind == 3 ? Theme.amber : root.line.kind == 4 ? Theme.plum : root.line.kind == 5 ? Theme.stone : Theme.muted-fg;
         }
     }
@@ -115,6 +120,7 @@ export component JsonView inherits Rectangle {
     in property <string> error-after;
     in property <length> font-size;
     in property <length> row-h;
+    in property <int> tag;
     in-out property <length> scroll <=> list.content-y;
     out property <length> content-h: list.content-height;
     out property <length> view-h: list.visible-height;
@@ -152,7 +158,7 @@ export component JsonView inherits Rectangle {
                 horizontal-scrollbar-policy: always-off;
                 mouse-drag-pan-enabled: false;
                 for row[i] in root.rows: Row {
-                    height: root.row-h;
+                    height: root.row-h; tag: root.tag + i * 2;
                     line: row; current: i == root.current; font-size: root.font-size; gutter: root.gutter; char-w: root.char-w;
                     raw-pressed(cell) => { root.raw-click(i, cell); }
                     pressed-left(alt) => { root.act(alt ? 2 : 1, i); }

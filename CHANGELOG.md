@@ -6,6 +6,32 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-07
+
+### Added
+
+- **Select and copy across a Markdown document**: drag across paragraphs, lists, quotes, code blocks and tables, and the view scrolls when you reach the edge. Shift+click extends the selection, double-click selects a word, triple-click a paragraph, Ctrl+A everything.
+- Right-click → **Copy** (Ctrl+C, the text as you see it) or **Copy Markdown source** (Ctrl+Shift+C, the original Markdown behind the selection). With nothing selected the menu offers **Copy whole Markdown source**. Copied text uses Windows line endings, so it pastes correctly everywhere.
+- **Markdown source view** (Ctrl+U, or the button in the status bar), with line numbers, selection and search. Switching back and forth keeps your place, and the view is remembered with the session. Right-click a tab → **Open source to the side** now works for Markdown too.
+- JSON source view can be selected by character. In the JSON tree, a selection inside one row copies its text, while a selection across rows copies that part as formatted JSON (or **Copy as plain text**). Very large copies are prepared in the background while the status bar shows "Copying…".
+- **A newer version replaces an older one that is still running in the tray**: start the new `mdview.exe` and the old copy saves its session and quits, then your windows and tabs come back in the new one. Copies from 1.1.1 and earlier don't understand the request, so they are closed from outside — only after checking that the program listening on the handoff port really is `mdview.exe`. `mdview-open.exe` starts the `mdview.exe` next to it instead of handing files to an older copy.
+
+### Security
+
+- The new "which version are you" and "please quit" handoff requests need the same per-start token as opening files. Requests without it get `denied`.
+
+### 新增
+
+- **Markdown 跨區塊框選複製**：段落、清單、引言、程式碼、表格都能連續選取，拖到邊緣會自動捲動。Shift＋點延伸選取，雙擊選詞，三擊選段，Ctrl+A 全選。
+- 右鍵「複製」（Ctrl+C，照畫面上看到的字）或「複製 Markdown 原文」（Ctrl+Shift+C，選取範圍背後的原文）。沒有選取時，選單有「複製整份 Markdown 原文」。複製出去的文字用 Windows 的換行，貼到哪裡都正常。
+- **Markdown 原文模式**（Ctrl+U，或狀態列的按鈕）：有行號，可以框選和搜尋。切來切去位置接得上，工作階段會記住。分頁右鍵「在右側開原文」現在 Markdown 也能用。
+- JSON 原文可以逐字框選。JSON 樹的選取在同一列裡時複製那一列的文字，跨列時複製成格式化的 JSON 結構（也可以選「複製為純文字」）。很大的內容在背景準備，狀態列顯示「複製中…」。
+- **新版會接手還在系統匣的舊版**：直接開新的 `mdview.exe`，舊版會先存好工作階段再結束，視窗和分頁在新版裡還原。1.1.1 以前的版本聽不懂這個請求，改從外面結束，但會先確認在交接埠上聽的真的是 `mdview.exe`。`mdview-open.exe` 遇到舊版常駐時，改啟動它旁邊的 `mdview.exe`，不把檔案交給舊版。
+
+### 安全性
+
+- 新增的「問版本」「請結束」兩個交接請求，跟開檔一樣要帶每次啟動產生的 token，沒帶的一律回 `denied`。
+
 ## [1.1.1] - 2026-12-04
 
 First public release (open source under MIT). · 第一個公開版本（MIT 開源）。
@@ -74,7 +100,8 @@ First stable version. · 第一個正式版。
 - 開得快：常駐系統匣、小小的 `mdview-open.exe` 轉交程式、先畫第一屏。
 - 介面有繁體中文、英文、日文、韓文。
 
-[Unreleased]: https://github.com/ailazytech/mdview/compare/v1.1.1...HEAD
+[Unreleased]: https://github.com/ailazytech/mdview/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/ailazytech/mdview/compare/v1.1.1...v1.2.0
 [1.1.1]: https://github.com/ailazytech/mdview/releases/tag/v1.1.1
 [1.1.0]: https://github.com/ailazytech/mdview/blob/main/CHANGELOG.md#110---2026-12-04
 [1.0.0]: https://github.com/ailazytech/mdview/blob/main/CHANGELOG.md#100---2026-12-04

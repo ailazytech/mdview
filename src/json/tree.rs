@@ -284,6 +284,52 @@ impl Tree {
         out
     }
 
+    /// `root` 底下只留 `picked`（照節點編號排、彼此不包含）和通到它們的路徑；排版和 [`Tree::pretty`] 一樣
+    pub fn pretty_only(&self, root: usize, picked: &[u32]) -> String {
+        let mut out = String::new();
+        // (這個容器之後的節點, 收尾的字)
+        let mut closers: Vec<(usize, char)> = Vec::new();
+        let close = |out: &mut String, closers: &mut Vec<(usize, char)>, at: usize| {
+            while closers.last().is_some_and(|c| c.0 <= at) {
+                let Some((_, z)) = closers.pop() else { break };
+                out.push('\n');
+                indent(out, closers.len());
+                out.push(z);
+            }
+        };
+        // 整棵都要的範圍到哪裡
+        let mut whole = 0;
+        let mut i = root;
+        while i < self.next(root) {
+            close(&mut out, &mut closers, i);
+            if i >= whole {
+                let at = picked.partition_point(|&p| (p as usize) < i);
+                match picked.get(at) {
+                    Some(&p) if p as usize == i => whole = self.next(i),
+                    Some(&p) if (p as usize) < self.next(i) => {}
+                    _ => { i = self.next(i); continue; }
+                }
+            }
+            if i != root {
+                if !out.ends_with(['{', '[']) { out.push(','); }
+                out.push('\n');
+                indent(&mut out, closers.len());
+                if let Some(k) = self.raw_key(i) { out.push_str(k); out.push_str(": "); }
+            }
+            match self.kind(i) {
+                k @ (OBJECT | ARRAY) => {
+                    let (a, z) = if k == OBJECT { ('{', '}') } else { ('[', ']') };
+                    out.push(a);
+                    if self.count(i) == 0 { out.push(z); } else { closers.push((self.next(i), z)); }
+                }
+                _ => out.push_str(self.scalar(i)),
+            }
+            i += 1;
+        }
+        close(&mut out, &mut closers, usize::MAX);
+        out
+    }
+
     /// 路徑裡自己這一段：`.name`、`["有 空格"]`、`[3]`
     pub fn push_segment(&self, out: &mut String, n: usize) {
         if let Some(i) = self.index(n) { let _ = write!(out, "[{i}]"); return; }

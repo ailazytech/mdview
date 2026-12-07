@@ -10,6 +10,11 @@ export component StatusBar inherits Rectangle {
     // 字數（md）或節點數（JSON）；空的就不顯示
     in property <string> count;
     out property <bool> count-hover: count-touch.has-hover;
+    // md 的「原文」切換
+    in property <bool> can-source;
+    in property <bool> source-on;
+    callback toggle-source();
+    in-out property <bool> source-hover;
     callback zoom-step(int);
     height: 24px;
     background: Theme.muted;
@@ -33,6 +38,15 @@ export component StatusBar inherits Rectangle {
             clip: true;
             counted := Text { text: root.count; color: Theme.muted-fg; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
             count-touch := TouchArea { }
+        }
+        if root.can-source: Rectangle {
+            width: label.preferred-width + 12px; border-radius: 4px;
+            background: root.source-on ? Theme.accent : source.pressed ? Theme.pressed : source.has-hover ? Theme.accent : transparent;
+            label := Text { text: @tr("原文"); color: root.source-on ? Theme.fg : Theme.muted-fg; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
+            source := TouchArea {
+                clicked => { root.toggle-source(); }
+                changed has-hover => { root.source-hover = self.has-hover; }
+            }
         }
         SmallButton { icon: @image-url("icons/minus.svg"); clicked => { root.zoom-step(-1); } }
         Rectangle {

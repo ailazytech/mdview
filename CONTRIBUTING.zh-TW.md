@@ -48,9 +48,11 @@ mdview --render shot.png --size 1100x720 --lang zh-TW --open docs/samples/welcom
 | `src/diagram.rs`、`src/diagram/` | mermaid 圖與圖片：背景繪製、快取、照實際像素重畫、滾輪縮放 |
 | `src/json/` | JSON：單次掃描解析器（`tree`）、樹狀檢視（`view`）、原文（`raw`）、比對（`diff`） |
 | `src/search.rs` | Ctrl+F 搜尋與標示 |
+| `src/select.rs`、`src/blocks.rs`、`src/json/select.rs` | 框選與複製：Markdown 跨區塊、JSON 原文和樹 |
+| `src/srcmap.rs`、`src/source.rs` | 預覽對回 Markdown 原文；Ctrl+U 原文模式 |
 | `src/columns.rs`、`src/windows.rs` | 左右分割、同步捲動、多視窗、分頁在視窗之間搬移 |
 | `src/wordcount.rs`、`src/counts.rs` | 字數（照 Word 的算法）與狀態列 |
-| `src/instance.rs`、`src/handover.rs`、`src/bin/mdview-open.rs` | 單一執行個體、把路徑交給常駐的程式 |
+| `src/instance.rs`、`src/handover.rs`、`src/takeover.rs`、`src/bin/mdview-open.rs` | 單一執行個體、把路徑交給常駐的程式、新版接手舊版常駐 |
 | `src/resident.rs`、`src/tray.rs`、`src/startup.rs` | 背景常駐、系統匣圖示、第一個畫面之後才做的事 |
 | `src/shell.rs` | Windows「開啟方式」註冊、登入時啟動（只寫 HKCU） |
 | `src/i18n.rs`、`translations/` | 介面語言 |

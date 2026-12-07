@@ -111,3 +111,21 @@ msgstr "Add to “Open with” list"
 
 msgid "標示差異"
 msgstr "Show diff"
+
+msgid "Markdown 原始碼（Ctrl+U）"
+msgstr "Markdown source (Ctrl+U)"
+
+msgid "複製"
+msgstr "Copy"
+
+msgid "複製為純文字"
+msgstr "Copy as plain text"
+
+msgid "複製 Markdown 原文"
+msgstr "Copy Markdown source"
+
+msgid "複製整份 Markdown 原文"
+msgstr "Copy whole Markdown source"
+
+msgid "全選"
+msgstr "Select all"

@@ -1,6 +1,6 @@
 import { Palette } from "std-widgets.slint";
 import { Theme } from "theme.slint";
-import { ColumnView, PreviewBlock } from "column.slint";
+import { ColumnView, PreviewBlock, Area } from "column.slint";
 import { SettingsPanel } from "settings.slint";
 import { StatusBar } from "statusbar.slint";
 import { JsonRow } from "jsonview.slint";
@@ -11,7 +11,7 @@ import { TitleBar, Tab } from "titlebar.slint";
 import { MdCell, MdCol, MdRow } from "mdtable.slint";
 import { DiagramImage, DiagramView, DvRegion, DvZoom, DvWheel } from "diagramview.slint";
 export { Theme, MdCell, MdCol, MdRow, DiagramView, DvRegion, DvZoom, DvWheel }
-export { PreviewBlock }
+export { PreviewBlock, Area }
 export { Tab }
 export component AppWindow inherits Window {
     in property <string> win-title;
@@ -57,6 +57,18 @@ export component AppWindow inherits Window {
     in property <bool> find-case <=> left.find-case;
     in property <bool> find-only <=> left.find-only;
     out property <length> col-width <=> left.width;
+    out property <Area> find-area <=> left.find-area;
+    out property <Area> r-find-area <=> right.find-area;
+    // 框選：回傳 false＝沒事可做（見 src/select.rs 的 select_act）
+    callback select-act(int, int) -> bool;
+    callback no-select();
+    // 狀態列的「原文」
+    in property <bool> can-source;
+    in property <bool> source-on;
+    // 右鍵時的選取狀況。內容的選單：0 md 沒選、1 md 有選、2 原文；JSON 樹：0 沒有、1 一列、2 跨列
+    in property <int> menu-selection;
+    in property <bool> menu-has-selection;
+    public function content-menu(x: length, y: length) { root.menu-tab = -2; root.menu-x = x; root.menu-y = y; root.menu-open = true; }
     in property <[PreviewBlock]> r-blocks <=> right.blocks;
     in property <bool> r-is-json <=> right.is-json;
     in property <[JsonRow]> r-json-rows <=> right.json-rows;
@@ -196,12 +208,21 @@ export component AppWindow inherits Window {
           if (e.text == "0") { root.zoom-step(0); return accept; }
         }
         if (e.text == Key.Escape && root.menu-open) { root.menu-open = false; return accept; }
-        if (e.modifiers.control && root.now-json) {
-          if (e.text == "c" && !e.modifiers.shift) { root.act(12, 0); return accept; }
-          if (e.text == "C" || e.text == "c") { root.act(14, 0); return accept; }
+        if (e.modifiers.control && root.active >= 0) {
+          if (e.text == "c" && !e.modifiers.shift) {
+            if (!root.select-act(root.focus-col, 1) && root.now-json) { root.act(12, 0); }
+            return accept;
+          }
+          if (e.text == "C" || e.text == "c") {
+            if (root.now-json) { root.act(14, 0); } else { root.select-act(root.focus-col, 2); }
+            return accept;
+          }
+          if (e.text == "a") { root.select-act(root.focus-col, 3); return accept; }
+          if (e.text == "u") { root.select-act(root.focus-col, 5); return accept; }
         }
         if (e.text == Key.Escape && root.settings-open) { root.settings-open = false; return accept; }
         if (e.text == Key.Escape && root.viewer-open) { root.viewer-open = false; return accept; }
+        if (e.text == Key.Escape && root.select-act(root.focus-col, 4)) { return accept; }
         if (e.text == Key.PageDown || (e.text == " " && !root.now-json)) { root.page(2); return accept; }
         if (e.text == Key.PageUp) { root.page(1); return accept; }
         if (e.text == Key.Home) { root.page(0); return accept; }
@@ -248,6 +269,8 @@ export component AppWindow inherits Window {
             HorizontalLayout { alignment: center; TextButton { outline: true; label: @tr("開啟檔案"); clicked => { root.open-files(); } } }
           }
           left := ColumnView {
+            tag: 1073741824;
+            no-select => { root.no-select(); }
             x: 0; width: area.left-w;
             has-tab: root.has-left; zoom: root.zoom; json-font: root.json-font; json-row-h: root.json-row-h;
             json-act(op, n) => { root.json-act(0, op, n); }
@@ -259,6 +282,8 @@ export component AppWindow inherits Window {
             scrolled => { root.scrolled(0); }
           }
           right := ColumnView {
+            tag: 1610612736;
+            no-select => { root.no-select(); }
             visible: root.split; x: root.split ? area.left-w + 1px : area.width; width: root.split ? max(0px, area.width - area.left-w - 1px) : area.width;
             has-tab: root.has-right; zoom: root.zoom; json-font: root.json-font; json-row-h: root.json-row-h;
             json-act(op, n) => { root.json-act(1, op, n); }
@@ -281,8 +306,10 @@ export component AppWindow inherits Window {
         }
         status-bar := StatusBar {
           count: root.count;
-          dir: root.drag-hint != "" ? root.drag-hint : root.hover-file != "" ? root.hover-dir : root.status;
-          file: root.drag-hint != "" ? "" : root.hover-file != "" ? root.hover-file : root.status-file;
+          dir: root.drag-hint != "" ? root.drag-hint : root.hover-file != "" ? root.hover-dir : self.source-hover ? @tr("Markdown 原始碼（Ctrl+U）") : root.status;
+          file: root.drag-hint != "" ? "" : root.hover-file != "" ? root.hover-file : self.source-hover ? "" : root.status-file;
+          can-source: root.can-source; source-on: root.source-on;
+          toggle-source => { root.select-act(root.focus-col, 5); }
           zoom: root.zoom;
           zoom-step(n) => { root.zoom-step(n); }
         }
@@ -312,19 +339,32 @@ export component AppWindow inherits Window {
         register-shell => { root.register-shell(); }
       }
       if root.menu-open: TouchArea { pointer-event(e) => { if (e.kind == PointerEventKind.down) { root.menu-open = false; } } }
-      if root.menu-open && root.menu-tab < 0: ContextMenu {
+      if root.menu-open && root.menu-tab == -1: ContextMenu {
         x: max(4px, min(root.menu-x, root.width - self.width - 4px));
         y: max(4px, min(root.menu-y, root.height - self.height - 4px));
         entries: [
-          { label: @tr("複製鍵"), op: 11 },
-          { label: @tr("複製值"), shortcut: "Ctrl+C", op: 12 },
+          { label: @tr("複製"), shortcut: "Ctrl+C", op: 101, hidden: root.menu-selection == 0 },
+          { label: @tr("複製為純文字"), op: 106, hidden: root.menu-selection != 2 },
+          { label: @tr("複製鍵"), op: 11, divider: root.menu-selection > 0 },
+          { label: @tr("複製值"), shortcut: root.menu-selection > 0 ? "" : "Ctrl+C", op: 12 },
           { label: @tr("複製整個節點"), op: 13 },
           { label: @tr("複製路徑"), shortcut: "Ctrl+Shift+C", op: 14 },
           { label: @tr("展開／收合這個節點"), shortcut: "Enter", op: 15, divider: true },
           { label: @tr("連子節點全部展開"), op: 16 },
           { label: @tr("全部收合到這一層"), op: 17 },
         ];
-        picked(op) => { root.menu-open = false; root.act(op, 0); }
+        picked(op) => { root.menu-open = false; if (op > 100) { root.select-act(root.focus-col, op - 100); } else { root.act(op, 0); } }
+      }
+      if root.menu-open && root.menu-tab == -2: ContextMenu {
+        x: max(4px, min(root.menu-x, root.width - self.width - 4px));
+        y: max(4px, min(root.menu-y, root.height - self.height - 4px));
+        entries: [
+          { label: @tr("複製"), shortcut: "Ctrl+C", op: 1, hidden: root.menu-selection == 0, off: !root.menu-has-selection },
+          { label: @tr("複製 Markdown 原文"), shortcut: "Ctrl+Shift+C", op: 2, hidden: root.menu-selection != 1 },
+          { label: @tr("全選"), shortcut: "Ctrl+A", op: 3 },
+          { label: @tr("複製整份 Markdown 原文"), op: 7, hidden: root.menu-selection != 0 },
+        ];
+        picked(op) => { root.menu-open = false; root.select-act(root.focus-col, op); }
       }
       if root.menu-open && root.menu-tab >= 0: ContextMenu {
         x: max(4px, min(root.menu-x, root.width - self.width - 4px));
@@ -337,6 +377,7 @@ export component AppWindow inherits Window {
           { label: @tr("複製檔案路徑"), op: 4, off: !root.menu-tab-exists },
         ] : [
           { label: @tr("在右側開啟"), shortcut: "Ctrl+\\", op: 1 },
+          { label: @tr("在右側開原文"), op: 2 },
           { label: @tr("在新視窗開啟"), op: 5, off: root.tabs.length < 2 },
           { label: @tr("開啟所在資料夾"), op: 3, divider: true, off: !root.menu-tab-exists },
           { label: @tr("複製檔案路徑"), op: 4, off: !root.menu-tab-exists },

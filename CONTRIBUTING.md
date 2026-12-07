@@ -48,9 +48,11 @@ All `--render` options (keys, clicks, scrolling, split view, tabs…) are listed
 | `src/diagram.rs`, `src/diagram/` | Mermaid diagrams and images: background rendering, caching, pixel-exact redraws, wheel zoom |
 | `src/json/` | JSON: single-pass parser (`tree`), tree view (`view`), source view (`raw`), compare (`diff`) |
 | `src/search.rs` | Ctrl+F search and highlighting |
+| `src/select.rs`, `src/blocks.rs`, `src/json/select.rs` | Selection and copying: Markdown across blocks, JSON source and tree |
+| `src/srcmap.rs`, `src/source.rs` | Mapping the preview back to the Markdown source; the Ctrl+U source view |
 | `src/columns.rs`, `src/windows.rs` | Split view, linked scrolling, multiple windows, moving tabs between windows |
 | `src/wordcount.rs`, `src/counts.rs` | Word count (Word-compatible) and the status bar |
-| `src/instance.rs`, `src/handover.rs`, `src/bin/mdview-open.rs` | Single instance and handing paths to the running copy |
+| `src/instance.rs`, `src/handover.rs`, `src/takeover.rs`, `src/bin/mdview-open.rs` | Single instance, handing paths to the running copy, a newer version taking over an older one |
 | `src/resident.rs`, `src/tray.rs`, `src/startup.rs` | Staying in the background, the tray icon, work deferred until after the first frame |
 | `src/shell.rs` | Windows "Open with" registration and start at sign-in (HKCU only) |
 | `src/i18n.rs`, `translations/` | Interface languages |

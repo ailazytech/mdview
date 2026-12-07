@@ -97,16 +97,19 @@ impl Ctl {
         ui.set_focus_col(st.focus as i32);
         ui.set_has_left(st.tab_of(LEFT).is_some());
         ui.set_has_right(st.tab_of(RIGHT).is_some());
+        // 狀態列的「原文」：有焦點那一欄是 md 才有
+        let md = st.tab_of(st.focus).and_then(|i| st.tabs.get(i)).filter(|t| !crate::json::is_json(&t.path));
+        ui.set_can_source(md.is_some());
+        ui.set_source_on(md.is_some_and(|t| t.raw[st.focus] != 0));
     }
 
     /// 滑鼠在內容區按下：那一欄拿焦點（座標是視窗的邏輯座標）
-    pub fn pointer_down(&self, x: f32, y: f32, left: bool) {
+    pub fn pointer_down(&self, x: f32, y: f32) {
         let Some(ui) = self.ui() else { return };
         crate::windows::touch(self);
         if y <= 36.0 || ui.get_viewer_open() || ui.get_menu_open() || ui.get_settings_open() { return; }
         let height = ui.window().size().to_logical(ui.window().scale_factor()).height;
         if y >= height - 24.0 { return; }
-        if left { self.selection_clear(); }
         if !self.st.borrow().split { return; }
         self.set_focus(if x > ui.get_col_width() { RIGHT } else { LEFT });
     }
@@ -193,6 +196,7 @@ impl Ctl {
     /// 這一欄不放東西了
     pub fn clear_column(&self, ui: &AppWindow, c: usize) {
         self.find_close(c);
+        self.clear_selection(c);
         self.leave_json(c);
         self.count_reset(c, false);
         crate::loader::clear(ui, self.slot(c));
@@ -259,9 +263,7 @@ impl Ctl {
             // 等選單自己的事件處理完再開視窗
             5 => { let id = self.id; slint::Timer::single_shot(Duration::ZERO, move || { if let Some(c) = crate::windows::get(id) { crate::windows::move_to_new(&c, tab, None); } }); }
             4 if path.is_file() => {
-                ui.set_clip_text(path.display().to_string().into());
-                ui.invoke_copy_clip();
-                self.set_status(crate::i18n::t(crate::i18n::Key::PathCopied));
+                self.copy_text(path.display().to_string(), crate::i18n::Key::PathCopied);
             }
             _ => {}
         }

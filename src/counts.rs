@@ -37,7 +37,12 @@ impl Ctl {
         self.show_count();
     }
 
-    pub fn counts_focus_changed(&self) { self.counts.selected.set(0); }
+    /// 焦點換到另一欄：數那一欄的選取
+    pub fn counts_focus_changed(&self) {
+        self.counts.selected.set(0);
+        self.count_selected();
+        self.show_count();
+    }
 
     pub fn count_markdown(&self, c: usize, path: PathBuf) {
         let (id, at) = (self.id, self.counts.generation[c].get());
@@ -61,17 +66,8 @@ impl Ctl {
         self.show_count();
     }
 
-    /// 在內容區按下左鍵：之前的選取不算數了
-    pub fn selection_clear(&self) {
-        i_slint_core::items::take_last_selection();
-        if self.counts.selected.replace(0) != 0 { self.show_count(); }
-    }
-
-    /// 左鍵放開、事件處理完：看看選了什麼
-    pub fn selection_read(&self) {
-        let Some(ui) = self.ui() else { return };
-        // 搜尋框裡選的字不算
-        let n = if ui.get_typing() >= 0 { 0 } else { wordcount::selection(&i_slint_core::items::last_selection()) };
+    /// 框選到幾個字
+    pub fn set_selected_count(&self, n: usize) {
         if self.counts.selected.replace(n) != n { self.show_count(); }
     }
 

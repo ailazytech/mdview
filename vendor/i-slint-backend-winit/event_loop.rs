@@ -141,6 +141,7 @@ impl winit::application::ApplicationHandler<SlintEvent> for EventLoopState {
             }),
             EventResult::PreventDefault
         ) {
+            window.note_consumed_event(&event);
             return;
         }
 

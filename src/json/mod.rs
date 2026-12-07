@@ -3,6 +3,7 @@
 
 pub mod diff;
 pub mod raw;
+pub mod select;
 pub mod tree;
 pub mod view;
 
@@ -56,6 +57,8 @@ pub struct Pane {
     /// 另一欄正在解析同一個檔案：等它好了拿它的；值是要回到的捲動位置
     waiting: Cell<Option<f32>>,
     notify: ModelNotify,
+    /// 框選的頭尾和底色
+    selection: Cell<Option<(crate::select::Pos, crate::select::Pos, u32)>>,
     mark: RefCell<Option<Mark>>,
     /// 差異標示和自己是哪一邊
     diff: RefCell<Option<(Arc<Diff>, usize)>>,
@@ -97,6 +100,7 @@ impl Model for Pane {
             let mut row = JsonRow { value: line.into(), kind: -1, num: if number > 0 { number.to_string().into() } else { Default::default() }, ..Default::default() };
             if r.range.is_some_and(|(a, z)| (a..=z).contains(&i)) { row.tint = 1; }
             if let Some(s) = mark.as_ref().and_then(|m| m.styled(line, "", (i as u32, 2))) { row.value_hit = true; row.value_mark = s; }
+            self.paint(&mut row, i);
             return Some(row);
         }
         let doc = self.doc.borrow();
@@ -113,6 +117,8 @@ impl Model for Pane {
             if let Some(s) = d.tree.key(n).filter(|_| !row.index).and_then(|k| m.styled(&k, ":", (n as u32, 0))) { row.key_hit = true; row.key_mark = s; }
             if !d.tree.expandable(n) { if let Some(s) = m.styled(d.tree.scalar(n), "", (n as u32, 1)) { row.value_hit = true; row.value_mark = s; } }
         }
+        drop(doc);
+        self.paint(&mut row, i);
         Some(row)
     }
     fn model_tracker(&self) -> &dyn ModelTracker { &self.notify }
@@ -131,6 +137,7 @@ impl Pane {
     pub fn take(&self) -> Option<(PathBuf, Memory)> {
         self.generation.set(self.generation.get() + 1);
         self.waiting.set(None);
+        self.selection.set(None);
         let path = self.path.borrow_mut().take();
         let doc = self.doc.borrow_mut().take();
         let had = self.raw.borrow_mut().take().is_some() | doc.is_some();
@@ -428,6 +435,7 @@ impl Ctl {
 
     fn show_raw(&self, c: usize, tree: Arc<Tree>, layout: Arc<Layout>, formatted: bool, y: f32) {
         let Some(ui) = self.ui() else { return };
+        self.clear_selection(c);
         let col = self.col(&ui, c);
         let pane = &self.json[c];
         let last = layout.lines.iter().rev().find(|l| l.number > 0).map_or(1, |l| l.number);
@@ -447,6 +455,7 @@ impl Ctl {
     pub fn leave_raw(&self, c: usize) {
         let Some(ui) = self.ui() else { return };
         let col = self.col(&ui, c);
+        self.clear_selection(c);
         if self.json[c].raw.borrow_mut().take().is_none() { return; }
         col.set_json_raw(false);
         col.set_json_current(self.json[c].current_row());
@@ -532,6 +541,8 @@ impl Ctl {
         let col = self.col(&ui, c);
         let pane = &self.json[c];
         let row = arg.max(0) as usize;
+        // 展開、收合、鍵盤移動：選取丟掉（右鍵選到、複製不算）
+        if matches!(op, 1..=5 | 15..=17 | 20..=24) { self.clear_selection(c); }
         let mut copy: Option<(String, Key)> = None;
         let mut follow = false;
         // 要同步到另一欄的展開動作
@@ -613,11 +624,7 @@ impl Ctl {
                 if picked || follow { self.follow_in_raw(c); }
             }
         }
-        if let Some((text, what)) = copy {
-            ui.set_clip_text(text.into());
-            ui.invoke_copy_clip();
-            self.set_status(i18n::t(what));
-        }
+        if let Some((text, what)) = copy { self.copy_text(text, what); }
         if follow { reveal_row(col, pane.current_row()); }
     }
 }

@@ -220,6 +220,11 @@ fn unpair<'a>(source: &str, events: Vec<(Event<'a>, Range<usize>)>) -> Vec<(Even
 
 /// pulldown-cmark 的事件（含原文位置，`Parser::into_offset_iter()`）→ 補上中日韓文字旁沒配成的粗體、斜體
 pub fn emphasis<'a>(source: &str, events: impl IntoIterator<Item = (Event<'a>, Range<usize>)>) -> Vec<Event<'a>> {
+    emphasis_ranges(source, events).into_iter().map(|(e, _)| e).collect()
+}
+
+/// 同 [`emphasis`]，保留原文位置。補上的粗體、斜體開頭和收尾，位置是那幾個記號
+pub fn emphasis_ranges<'a>(source: &str, events: impl IntoIterator<Item = (Event<'a>, Range<usize>)>) -> Vec<(Event<'a>, Range<usize>)> {
     emphasis_impl(source, events, &mut Vec::new(), pair_all)
 }
 
@@ -247,7 +252,7 @@ fn emphasis_impl<'a>(
     events: impl IntoIterator<Item = (Event<'a>, Range<usize>)>,
     highlight_marks: &mut Vec<(usize, bool)>,
     pair: fn(&mut [Delim]) -> Pairs,
-) -> Vec<Event<'a>> {
+) -> Vec<(Event<'a>, Range<usize>)> {
     let events = unpair(source, events.into_iter().collect());
     let highlight_equals = source.contains("==") && crate::formats::highlight_marker() == Some("==");
     // 原文和文字一樣才算字面的 `*`（HTML 實體、被合併過的文字不算）；跳脫的 `\*` 另外看前面的反斜線
@@ -351,26 +356,30 @@ fn emphasis_impl<'a>(
         }
     }
     if marks.is_empty() {
-        return events.into_iter().map(|(e, _)| e).collect();
+        return events;
     }
     // 3. 拿掉用掉的 `*`，在每組記號第一個 `*` 的位置放上粗體、斜體的開頭或收尾
     used.sort();
     marks.sort();
     let mut out = Vec::with_capacity(events.len() + marks.len() * 2);
     let (mut used, mut marks) = (used.into_iter().peekable(), marks.into_iter().peekable());
-    for (i, (event, _)) in events.into_iter().enumerate() {
+    for (i, (event, range)) in events.into_iter().enumerate() {
         if used.peek().is_none_or(|&(ev, _)| ev != i) {
-            out.push(event);
+            out.push((event, range));
             continue;
         }
         let Event::Text(t) = event else { unreachable!("記號只會在文字事件裡") };
         let mut pos = 0;
         while let Some((_, b)) = used.next_if(|&(ev, _)| ev == i) {
             if b > pos {
-                out.push(Event::Text(CowStr::from(t[pos..b].to_string())));
+                out.push((Event::Text(CowStr::from(t[pos..b].to_string())), range.start + pos..range.start + b));
             }
             if let Some((_, open, kind)) = marks.next_if(|&(at, _, _)| at == (i, b)) {
-                out.push(match (kind, open) {
+                let len = match kind { Kind::Emphasis => 1, Kind::Strike => 1, _ => 2 };
+                // 刪除線的記號可能是一個或兩個 `~`
+                let len = if kind == Kind::Strike && source.as_bytes().get(range.start + b + 1) == Some(&b'~') { 2 } else { len };
+                let at = range.start + b..range.start + b + len;
+                out.push((match (kind, open) {
                     (Kind::Strong, true) => Event::Start(Tag::Strong),
                     (Kind::Strong, false) => Event::End(TagEnd::Strong),
                     (Kind::Emphasis, true) => Event::Start(Tag::Emphasis),
@@ -379,12 +388,12 @@ fn emphasis_impl<'a>(
                     (Kind::Strike, false) => Event::End(TagEnd::Strikethrough),
                     (Kind::Highlight, true) => Event::InlineHtml(CowStr::from("<mark>")),
                     (Kind::Highlight, false) => Event::InlineHtml(CowStr::from("</mark>")),
-                });
+                }, at));
             }
             pos = b + 1;
         }
         if pos < t.len() {
-            out.push(Event::Text(CowStr::from(t[pos..].to_string())));
+            out.push((Event::Text(CowStr::from(t[pos..].to_string())), range.start + pos..range.end));
         }
     }
     out
@@ -716,7 +725,7 @@ mod highlight_tests {
 
     fn html_with(md: &str, pair: fn(&mut [Delim]) -> Pairs) -> String {
         let mut out = String::new();
-        html::push_html(&mut out, emphasis_impl(md, Parser::new_ext(md, OPTIONS).into_offset_iter(), &mut Vec::new(), pair).into_iter());
+        html::push_html(&mut out, emphasis_impl(md, Parser::new_ext(md, OPTIONS).into_offset_iter(), &mut Vec::new(), pair).into_iter().map(|(e, _)| e));
         out
     }
 

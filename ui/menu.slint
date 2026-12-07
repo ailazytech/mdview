@@ -9,6 +9,8 @@ export struct MenuEntry {
     divider: bool,
     // 變灰、點不了
     off: bool,
+    // 這次不列
+    hidden: bool,
 }
 
 export component ContextMenu inherits Rectangle {
@@ -27,14 +29,16 @@ export component ContextMenu inherits Rectangle {
     body := VerticalLayout {
         padding: 4px;
         for e in root.entries: VerticalLayout {
-            if e.divider: Rectangle { height: 9px; Rectangle { height: 1px; background: Theme.border; } }
-            Rectangle {
-                height: 28px; border-radius: 4px;
-                min-width: name.preferred-width + keys.preferred-width + 36px;
-                background: e.off ? transparent : touch.pressed ? Theme.pressed : touch.has-hover ? Theme.accent : transparent;
-                name := Text { x: 8px; height: parent.height; text: e.label; color: e.off ? Theme.muted-fg : Theme.fg; opacity: e.off ? 0.55 : 1; font-size: 13px; vertical-alignment: center; }
-                keys := Text { x: parent.width - self.width - 8px; height: parent.height; text: e.shortcut; color: Theme.muted-fg; font-size: 12px; vertical-alignment: center; }
-                touch := TouchArea { enabled: !e.off; clicked => { root.picked(e.op); } }
+            if !e.hidden: VerticalLayout {
+                if e.divider: Rectangle { height: 9px; Rectangle { height: 1px; background: Theme.border; } }
+                Rectangle {
+                    height: 28px; border-radius: 4px;
+                    min-width: name.preferred-width + keys.preferred-width + 36px;
+                    background: e.off ? transparent : touch.pressed ? Theme.pressed : touch.has-hover ? Theme.accent : transparent;
+                    name := Text { x: 8px; height: parent.height; text: e.label; color: e.off ? Theme.muted-fg : Theme.fg; opacity: e.off ? 0.55 : 1; font-size: 13px; vertical-alignment: center; }
+                    keys := Text { x: parent.width - self.width - 8px; height: parent.height; text: e.shortcut; color: Theme.muted-fg; font-size: 12px; vertical-alignment: center; }
+                    touch := TouchArea { enabled: !e.off; clicked => { root.picked(e.op); } }
+                }
             }
         }
     }

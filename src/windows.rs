@@ -330,11 +330,7 @@ impl Ctl {
         };
         self.show_split();
         self.show(Some(at), false);
-        if let Some(find) = find {
-            // 別處選著的字不要蓋掉帶過來的搜尋字
-            i_slint_core::items::take_last_selection();
-            self.find_resume(c, find);
-        }
+        if let Some(find) = find { self.find_resume(c, find); }
     }
 
     /// 分頁換位置：第 `from` 個排到第 `to` 個

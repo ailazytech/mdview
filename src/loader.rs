@@ -5,11 +5,11 @@ use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
 use std::ops::Range;
 use std::path::PathBuf;
-use std::rc::Rc;
 use std::time::Duration;
 
-use slint::{ComponentHandle, Model, ModelRc, VecModel};
+use slint::{ComponentHandle, Model, ModelRc};
 
+use crate::blocks::BlockModel;
 use crate::columns::Col;
 use crate::{chunks, preview, AppWindow, PreviewBlock};
 
@@ -44,7 +44,7 @@ fn parse(doc: &Doc, defs: &str, range: Range<usize>, whole: bool) -> Vec<Preview
 }
 
 fn install(col: Col, blocks: Vec<PreviewBlock>) {
-    if let Some(v) = preview::sync(&col.blocks(), blocks) { col.set_blocks(ModelRc::new(VecModel::from(v))); }
+    if let Some(v) = preview::sync(&col.blocks(), blocks) { col.set_blocks(ModelRc::new(BlockModel::new(v))); }
 }
 
 fn generation(slot: usize) -> u64 { GENERATION.with(|g| g.borrow().get(&slot).copied().unwrap_or(0)) }
@@ -53,6 +53,14 @@ fn generation(slot: usize) -> u64 { GENERATION.with(|g| g.borrow().get(&slot).co
 pub fn cancel(slot: usize) {
     GENERATION.with(|g| *g.borrow_mut().entry(slot).or_default() += 1);
     JOB.with(|j| j.borrow_mut().remove(&slot));
+}
+
+/// 原文模式：一行一塊，一次放進去
+pub fn show_source(ui: &AppWindow, slot: usize, text: &str) {
+    cancel(slot);
+    install(Col { ui, i: slot % 2 }, preview::source_blocks(text));
+    crate::perf::mark("parsed");
+    crate::startup::after_first_frame(crate::perf::loaded);
 }
 
 /// 在 `slot` 那一欄顯示一份文件。`keep`＝重新載入同一份（畫面位置不能跳）；`scroll`＝要回到的捲動位置
@@ -95,7 +103,7 @@ fn step(slot: usize) -> bool {
         Some(s) => s.extend(blocks),
         None => {
             let model = col.blocks();
-            if let Some(v) = model.as_any().downcast_ref::<VecModel<PreviewBlock>>() { v.extend(blocks); }
+            if let Some(v) = model.as_any().downcast_ref::<BlockModel>() { v.extend(blocks); }
         }
     }
     if job.left.is_empty() {
@@ -118,5 +126,5 @@ pub fn pending(slot: usize) -> bool { JOB.with(|j| j.borrow().contains_key(&slot
 /// 清掉畫面上的內容
 pub fn clear(ui: &AppWindow, slot: usize) {
     cancel(slot);
-    Col { ui, i: slot % 2 }.set_blocks(ModelRc::new(Rc::new(VecModel::default())));
+    Col { ui, i: slot % 2 }.set_blocks(ModelRc::new(BlockModel::default()));
 }

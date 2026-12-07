@@ -111,3 +111,21 @@ msgstr "「プログラムから開く」に追加"
 
 msgid "標示差異"
 msgstr "差分表示"
+
+msgid "Markdown 原始碼（Ctrl+U）"
+msgstr "Markdown の原文（Ctrl+U）"
+
+msgid "複製"
+msgstr "コピー"
+
+msgid "複製為純文字"
+msgstr "プレーンテキストとしてコピー"
+
+msgid "複製 Markdown 原文"
+msgstr "Markdown の原文をコピー"
+
+msgid "複製整份 Markdown 原文"
+msgstr "Markdown の原文全体をコピー"
+
+msgid "全選"
+msgstr "すべて選択"

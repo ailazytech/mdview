@@ -1,5 +1,6 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 mod app;
+mod blocks;
 mod brand;
 mod chunks;
 mod cjk;
@@ -17,9 +18,13 @@ mod perf;
 mod preview;
 mod resident;
 mod search;
+mod select;
 mod shell;
+mod source;
+mod srcmap;
 mod startup;
 mod state;
+mod takeover;
 mod tray;
 #[cfg(windows)]
 mod winicon;
@@ -28,6 +33,9 @@ mod windows;
 mod wordcount;
 
 slint::include_modules!();
+
+/// `StyledText::highlighted` 的參數：位元組範圍和底色
+pub type StyledMarks = Vec<(std::ops::Range<usize>, u32)>;
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -55,11 +63,13 @@ fn main() {
         instance::Instance::Primary(g) => g,
     };
     perf::mark("instance");
+    let replaced = guard.replaced.take();
     window_attributes();
     windows::set_native(winevents::install);
     let ui = AppWindow::new().expect("window");
     perf::mark("window");
     let ctl = app::setup(&ui, dir.clone(), files);
+    if let Some(old) = replaced { ctl.announce_takeover(old); }
     // 不預先載畫圖字型：沒有流程圖的文件不用付這份記憶體；有的話背景執行緒第一次畫時自己載
     let listener = guard.listener.take();
     let c = ctl.clone();
@@ -112,9 +122,9 @@ fn report(what: i18n::Key, run: fn() -> std::io::Result<()>) {
 
 /// 第一個畫面之後才做：接別的行程交來的路徑、檔案監看、系統匣
 fn later(ctl: &std::rc::Rc<app::Ctl>, listener: Option<instance::Listener>) {
-    instance::listen(listener, |paths| {
+    instance::listen(listener, handover::Build::this(), |paths| {
         let _ = slint::invoke_from_event_loop(move || windows::reveal(paths));
-    });
+    }, || instance::on_ui_thread(windows::quit));
     let shared = ctl.shared.clone();
     let timer = slint::Timer::default();
     timer.start(slint::TimerMode::Repeated, Duration::from_secs(1), move || { for c in windows::all() { c.check_reload(); } windows::save_session(&shared); });

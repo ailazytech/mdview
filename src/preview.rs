@@ -69,6 +69,8 @@ pub const IMAGE: i32 = 6;
 pub const TABLE: i32 = 7;
 /// mermaid 圖（image、img_w、img_h 有值，text 是原始碼）
 pub const DIAGRAM: i32 = 8;
+/// 原文模式的一行（text 是行號，level 是行號位數）
+pub const SOURCE: i32 = 9;
 
 #[derive(Default)]
 struct Builder {
@@ -83,8 +85,8 @@ struct Builder {
     /// 清單：每一層目前的編號（None = 無序）
     lists: Vec<Option<u64>>,
     quote_depth: usize,
-    /// 段落裡的圖：（說明文字「說明 · 網址」, 網址），段落結束後一張一塊
-    images: Vec<(String, String)>,
+    /// 段落裡的圖：（說明文字「說明 · 網址」, 網址, 替代文字），段落結束後一張一塊
+    images: Vec<(String, String, String)>,
     /// 這份文件在哪：（根目錄, 文件相對於根目錄的路徑），圖片的相對路徑從這裡找檔案；沒有就只顯示說明
     base: Option<(PathBuf, String)>,
     image_alt: Option<String>,
@@ -114,6 +116,8 @@ struct Builder {
     drop_depth: usize,
     /// `<table>` 的 HTML 區塊：整段緩衝到 `</table>` 再一次解析（合併儲存格降級成一般表格）
     html_table: Option<String>,
+    /// 複製 Markdown 原文時才給：記每一塊在原文哪裡
+    rec: Option<Box<crate::srcmap::Recorder>>,
     /// 測試用：每個段落、格子組出來的 Markdown
     #[cfg(test)]
     seen: Vec<String>,
@@ -153,6 +157,7 @@ impl Builder {
 
     fn begin(&mut self, kind: i32, level: i32, marker: String) {
         self.flush();
+        if let Some(r) = self.rec.as_mut() { r.begin(kind != ITEM); }
         self.kind = kind;
         self.level = level;
         self.marker = marker;
@@ -174,13 +179,24 @@ impl Builder {
             let rich = styled(md.trim(), plain.trim());
             let text = if self.kind == ITEM { std::mem::take(&mut self.marker) } else { plain.trim().to_string() };
             // plain：畫面上看到的字（墊在 StyledText 底下給拖曳選取用）
+            if let Some(r) = self.rec.as_mut() { r.finish(Some((&rich.raw_text(), &plain))); }
             self.blocks.push(PreviewBlock { kind: self.kind, text: text.into(), rich, level: self.level, plain: plain.trim().into(), align: self.align, ..Default::default() });
+        } else if let Some(r) = self.rec.as_mut() {
+            r.finish(None);
         }
         self.flush_images();
     }
 
     fn push_plain(&mut self, kind: i32, text: String, level: i32) {
-        self.blocks.push(PreviewBlock { kind, text: text.into(), level, align: self.align, ..Default::default() });
+        self.record_whole();
+        // 程式碼區塊也用 StyledText 畫（框選、搜尋的底色標在上面）
+        let rich = if kind == CODE { StyledText::from_plain_text(&text) } else { Default::default() };
+        self.blocks.push(PreviewBlock { kind, text: text.into(), level, rich, align: self.align, ..Default::default() });
+    }
+
+    /// 接下來放進去的這一塊整個就是目前的元素
+    fn record_whole(&mut self) {
+        if let Some(r) = self.rec.as_mut() { let range = r.cur.clone(); r.whole(range); }
     }
 
     /// 行內 HTML：認得的格式變成給 StyledText 的標記（底線 `<u>`、字色 `<font color>`），螢光轉成帶顏色的 mark，
@@ -189,6 +205,7 @@ impl Builder {
         use crate::formats as f;
         // <table> 區塊：標籤會拆成好幾個事件，整段收齊再一次解析
         if self.html_table.is_some() || h.to_ascii_lowercase().contains("<table") {
+            if let Some(r) = self.rec.as_mut() { let at = r.cur.start; r.html_start.get_or_insert(at); }
             let buf = self.html_table.get_or_insert_with(String::new);
             buf.push_str(h);
             if !buf.to_ascii_lowercase().contains("</table") {
@@ -337,6 +354,7 @@ impl Builder {
         }
         let mut blk = table_block(&[], out);
         blk.align = self.align;
+        if let Some(r) = self.rec.as_mut() { let range = r.html_start.take().unwrap_or(r.cur.start)..r.cur.end; r.whole(range); }
         self.blocks.push(blk);
     }
 
@@ -464,14 +482,14 @@ fn escape(t: &str) -> String {
 const BULK_ROWS: usize = 64;
 
 /// 把新的區塊放進畫面上的 model：只改有變的列（前面、後面一樣的不動），長文章打字時只重畫改到的那幾塊。
-/// model 還不是我們自己建的 `VecModel` 時（第一次）回傳 `Some(blocks)`，由呼叫端換成新的 model
+/// model 還不是我們自己建的 `BlockModel` 時（第一次）回傳 `Some(blocks)`，由呼叫端換成新的 model
 pub fn sync(model: &slint::ModelRc<PreviewBlock>, new: Vec<PreviewBlock>) -> Option<Vec<PreviewBlock>> {
     use slint::Model;
-    let Some(vec) = model.as_any().downcast_ref::<slint::VecModel<PreviewBlock>>() else { return Some(new) };
+    let Some(vec) = model.as_any().downcast_ref::<crate::blocks::BlockModel>() else { return Some(new) };
     let old_len = vec.row_count();
     // 表格的 rows 是 model（只能比位址），改比 text 裡的內容簽章，沒動的表格不會跟著重畫
     let same = |i: usize, j: usize| {
-        vec.row_data(i).is_some_and(|b| if b.kind == TABLE { b.kind == new[j].kind && b.text == new[j].text } else { b == new[j] })
+        vec.raw(i).is_some_and(|b| if b.kind == TABLE { b.kind == new[j].kind && b.text == new[j].text } else { b == new[j] })
     };
     let mut prefix = 0;
     while prefix < old_len.min(new.len()) && same(prefix, prefix) {
@@ -524,18 +542,42 @@ pub fn blocks_deferred(markdown: &str, note: Option<(&Path, &str)>) -> Vec<Previ
     build(markdown, Diagrams::Later, note).blocks
 }
 
-/// 同 [`blocks`]，但 mermaid 只顯示原始碼（AI 回覆還在產生時：程式碼區塊還沒寫完，不要每一下都試著畫圖）
+/// 同 [`blocks`]，但 mermaid 只顯示原始碼、不畫圖（測試只比對區塊，不用等圖）
 pub fn blocks_live(markdown: &str) -> Vec<PreviewBlock> {
     build(markdown, Diagrams::Source, None).blocks
 }
 
+/// 預覽的每一塊在原文的哪裡（順序和 [`blocks_deferred`] 一樣）
+pub fn source_map(markdown: &str) -> Vec<crate::srcmap::BlockSrc> {
+    let mut b = build_with(markdown, Diagrams::Source, None, Some(Box::default()));
+    b.rec.take().map(|r| r.into_map(markdown)).unwrap_or_default()
+}
+
+/// 原文模式：一行一塊
+pub fn source_blocks(markdown: &str) -> Vec<PreviewBlock> {
+    let text = markdown.strip_prefix('\u{feff}').unwrap_or(markdown);
+    let lines: Vec<&str> = text.split_terminator('\n').collect();
+    let digits = lines.len().max(1).to_string().len().max(2) as i32;
+    lines.iter().enumerate().map(|(i, l)| {
+        let l = l.strip_suffix('\r').unwrap_or(l);
+        let rich = if l.contains('\t') { StyledText::from_plain_text(&l.replace('\t', "    ")) } else { StyledText::from_plain_text(l) };
+        PreviewBlock { kind: SOURCE, text: (i + 1).to_string().into(), rich, plain: l.into(), level: digits, ..Default::default() }
+    }).collect()
+}
+
 fn build(markdown: &str, diagrams: Diagrams, note: Option<(&Path, &str)>) -> Builder {
+    build_with(markdown, diagrams, note, None)
+}
+
+fn build_with(markdown: &str, diagrams: Diagrams, note: Option<(&Path, &str)>, rec: Option<Box<crate::srcmap::Recorder>>) -> Builder {
     if diagrams != Diagrams::Source {
         crate::diagram::new_pass();
     }
     let options = Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS;
-    let mut b = Builder { diagrams, base: note.map(|(root, rel)| (root.to_path_buf(), rel.to_string())), ..Default::default() };
-    for event in crate::cjk::emphasis(markdown, Parser::new_ext(markdown, options).into_offset_iter()) {
+    let mut b = Builder { diagrams, rec, base: note.map(|(root, rel)| (root.to_path_buf(), rel.to_string())), ..Default::default() };
+    for (event, range) in crate::cjk::emphasis_ranges(markdown, Parser::new_ext(markdown, options).into_offset_iter()) {
+        // 記原文位置：目前段落收到幾個字
+        let seen = b.rec.as_mut().map(|r| { r.cur = range; (if b.open { b.plain.len() } else { 0 }, event.clone()) });
         match event {
             Event::Start(Tag::Heading { level, .. }) => {
                 let level = match level {
@@ -602,7 +644,7 @@ fn build(markdown: &str, diagrams: Diagrams, note: Option<(&Path, &str)>) -> Bui
                         _ => Some(crate::diagram::render(&code)),
                     };
                     match drawn {
-                        Some(Ok(d)) => b.blocks.push(PreviewBlock { kind: DIAGRAM, text: code.into(), image: d.image, img_w: d.w, img_h: d.h, ..Default::default() }),
+                        Some(Ok(d)) => { b.record_whole(); b.blocks.push(PreviewBlock { kind: DIAGRAM, text: code.into(), image: d.image, img_w: d.w, img_h: d.h, ..Default::default() }) }
                         // 畫不出來：照樣顯示原始碼，最後加一行 mermaid 註解說明原因
                         Some(Err(e)) => b.push_plain(CODE, format!("{code}\n\n%% {}", crate::i18n::f(crate::i18n::Key::DiagramFailed, &[&e])), 0),
                         // 背景還在畫：先顯示原始碼
@@ -663,8 +705,9 @@ fn build(markdown: &str, diagrams: Diagrams, note: Option<(&Path, &str)>) -> Bui
                 let alt = b.image_alt.take().unwrap_or_default();
                 let url = b.link_urls.pop().unwrap_or_default();
                 let label = if alt.trim().is_empty() { crate::i18n::t(crate::i18n::Key::Picture).to_string() } else { alt.trim().to_string() };
-                b.images.push((format!("{label} · {url}"), url));
+                b.images.push((format!("{label} · {url}"), url, alt.trim().to_string()));
                 if !b.open {
+                    if let Some(r) = b.rec.as_mut() { r.last = r.cur.clone(); }
                     b.flush_images();
                 }
             }
@@ -682,6 +725,7 @@ fn build(markdown: &str, diagrams: Diagrams, note: Option<(&Path, &str)>) -> Bui
                 if let Some(t) = b.table.take() {
                     #[cfg(test)]
                     b.seen.extend(t.rows.iter().flat_map(|(_, cells)| cells.iter().map(|c| c.md.clone())));
+                    b.record_whole();
                     b.blocks.push(table_block(&t.aligns, t.rows));
                 }
             }
@@ -710,6 +754,9 @@ fn build(markdown: &str, diagrams: Diagrams, note: Option<(&Path, &str)>) -> Bui
             // 行內、區塊的 HTML 都交給 `html`：認得的格式畫出來，其餘去標籤留文字
             Event::Html(h) | Event::InlineHtml(h) if b.code.is_none() && !h.trim().is_empty() => b.html(&h),
             _ => {}
+        }
+        if let (Some((before, event)), true) = (seen, b.open && b.cell.is_none() && b.code.is_none()) {
+            if let Some(r) = b.rec.as_mut() { r.event(markdown, &event, before, b.plain.len()); }
         }
     }
     b.flush();
@@ -846,18 +893,24 @@ fn table_block(aligns: &[Alignment], mut rows: Vec<(bool, Vec<TCell>)>) -> Previ
 impl Builder {
     /// 圖片：找得到檔案就載入（背景解碼，見 [`crate::diagram::picture_later`]）；網址、不知道文件位置的只顯示說明
     fn flush_images(&mut self) {
-        for (text, url) in std::mem::take(&mut self.images) {
+        if self.images.is_empty() { return; }
+        // 圖片區塊記所在段落的範圍；記完把目前位置換回來
+        let cur = self.rec.as_mut().map(|r| { let cur = r.cur.clone(); r.cur = r.last.clone(); cur });
+        for (text, url, alt) in std::mem::take(&mut self.images) {
             let path = self.base.as_ref().and_then(|(root, note)| (!url.contains("://") && !url.starts_with("data:")).then(|| root.join(note).parent().unwrap_or(root).join(&url)));
             match path.as_deref().map(crate::diagram::picture_later) {
                 Some(Some(Ok(d))) => {
-                    let plain = path.as_deref().map(|p| p.display().to_string()).unwrap_or_default();
-                    self.blocks.push(PreviewBlock { kind: IMAGE, text: text.into(), image: d.image, img_w: d.w, img_h: d.h, plain: plain.into(), ..Default::default() });
+                    self.record_whole();
+                    self.blocks.push(PreviewBlock { kind: IMAGE, text: text.into(), image: d.image, img_w: d.w, img_h: d.h, ..Default::default() });
                 }
                 Some(Some(Err(e))) => self.push_plain(IMAGE, crate::i18n::f(crate::i18n::Key::ImageNote, &[&text, &e]), 0),
                 Some(None) => self.push_plain(IMAGE, crate::i18n::f(crate::i18n::Key::ImageNote, &[&text, &crate::i18n::t(crate::i18n::Key::Loading)]), 0),
                 None => self.push_plain(IMAGE, text, 0),
             }
+            // 框選複製時放替代文字
+            if let Some(b) = self.blocks.last_mut() { b.plain = alt.into(); }
         }
+        if let (Some(r), Some(cur)) = (self.rec.as_mut(), cur) { r.cur = cur; }
     }
 }
 

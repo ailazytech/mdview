@@ -1291,6 +1291,21 @@ impl WinitWindowAdapter {
     /// Handles a winit window event for this window: applies the window event filter, feeds
     /// accesskit, updates the cursor and dispatches the corresponding Slint event.
     /// The event loop is needed to create the custom cursor.
+    /// mdview：應用程式吃掉了滑鼠事件（框選中），游標位置和按鍵狀態還是要記，不然下一次按下用到舊的位置
+    pub(crate) fn note_consumed_event(&self, event: &WinitWindowEvent) {
+        match event {
+            WinitWindowEvent::CursorMoved { position, .. } => {
+                let scale = WindowInner::from_pub(self.window()).scale_factor() as f64;
+                let position = position.to_logical(scale);
+                self.cursor_pos.set(euclid::point2(position.x, position.y));
+            }
+            WinitWindowEvent::MouseInput { state, .. } => {
+                self.pressed.set(*state == winit::event::ElementState::Pressed)
+            }
+            _ => {}
+        }
+    }
+
     pub(crate) fn dispatch_winit_window_event(
         &self,
         event_loop: &ActiveEventLoop,
