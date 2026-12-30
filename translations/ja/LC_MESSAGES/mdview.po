@@ -46,6 +46,18 @@ msgstr "保存先フォルダーを開く"
 msgid "複製檔案路徑"
 msgstr "ファイルのパスをコピー"
 
+msgid "關閉"
+msgstr "閉じる"
+
+msgid "關閉其他分頁"
+msgstr "他のタブを閉じる"
+
+msgid "關閉左邊的分頁"
+msgstr "左側のタブを閉じる"
+
+msgid "關閉右邊的分頁"
+msgstr "右側のタブを閉じる"
+
 msgid "全部展開"
 msgstr "すべて展開"
 

@@ -87,6 +87,9 @@ fn mtime(p: &Path) -> Option<SystemTime> { std::fs::metadata(p).ok().and_then(|m
 
 fn canon(p: &Path) -> PathBuf { state::plain_path(std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf())) }
 
+/// 記得幾個關掉的分頁（Ctrl+Shift+T）：一次可以關很多個，要都救得回來
+const CLOSED_MAX: usize = 100;
+
 pub fn title_of(p: &Path) -> String { p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default() }
 
 /// 路徑拆成「資料夾（含結尾分隔線）」和「檔名」，狀態列放不下時省略前者
@@ -366,7 +369,23 @@ impl Ctl {
         let Some(t) = self.remove_tab(i) else { return };
         let mut st = self.st.borrow_mut();
         st.closed.push(t.state());
-        if st.closed.len() > 20 { st.closed.remove(0); }
+        if st.closed.len() > CLOSED_MAX { st.closed.remove(0); }
+    }
+
+    /// 一次關掉好幾個分頁（右鍵「關閉其他」「關閉左邊／右邊」），留下 `keep`。
+    /// 畫面先換到不會關的分頁，不然每關一個就載入一次隔壁那個
+    pub fn close_where(&self, keep: usize, gone: impl Fn(usize) -> bool) {
+        let (count, split, focus, active, other) = { let st = self.st.borrow(); (st.tabs.len(), st.split, st.focus, st.active, st.other) };
+        if keep >= count { return; }
+        let going = |t: Option<usize>| t.is_some_and(&gone);
+        if split && (going(active) || going(other)) {
+            // 回到單欄：留下還在的那一欄
+            if going(active) && !going(other) { self.set_focus(1 - focus); }
+            self.close_split();
+        }
+        if going(self.st.borrow().active) { self.switch(keep as i32); }
+        // 由右往左關：前面的編號不會變，重開（Ctrl+Shift+T）時由左到右回來
+        for i in (0..count).rev().filter(|&i| i != keep && gone(i)) { self.close(i as i32); }
     }
 
     /// 把分頁從這個視窗拿掉（關掉、搬到別的視窗），回傳它和它帶著的狀態
@@ -432,6 +451,7 @@ impl Ctl {
             let shown = if st.split { i32::from(st.tab_of(LEFT) == Some(i)) + 2 * i32::from(st.tab_of(RIGHT) == Some(i)) } else { 0 };
             Tab { title: title_of(&t.path).into(), path: t.path.display().to_string().into(), dir: dir.into(), json: crate::json::is_json(&t.path), shown }
         }).collect();
+        ui.invoke_hover_reset();
         ui.set_tabs(ModelRc::new(VecModel::from(v)));
         ui.set_active(st.active.map_or(-1, |a| a as i32));
     }

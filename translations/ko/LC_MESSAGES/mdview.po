@@ -46,6 +46,18 @@ msgstr "포함 폴더 열기"
 msgid "複製檔案路徑"
 msgstr "파일 경로 복사"
 
+msgid "關閉"
+msgstr "닫기"
+
+msgid "關閉其他分頁"
+msgstr "다른 탭 닫기"
+
+msgid "關閉左邊的分頁"
+msgstr "왼쪽 탭 닫기"
+
+msgid "關閉右邊的分頁"
+msgstr "오른쪽 탭 닫기"
+
 msgid "全部展開"
 msgstr "모두 펼치기"
 

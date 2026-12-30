@@ -228,7 +228,7 @@ fn drop_target(src: usize, point: (i32, i32), moving: bool) -> Option<(Rc<Ctl>, 
     let ctl = get(seen.id?)?;
     let ui = ctl.ui()?;
     let count = ctl.st.borrow().tabs.len();
-    let at = insert_at((point.0 - seen.rect.x) as f32 / seen.scale, ui.get_tab_step(), count);
+    let at = insert_at((point.0 - seen.rect.x) as f32 / seen.scale + ui.get_tab_offset(), ui.get_tab_step(), count);
     Some((ctl, at))
 }
 

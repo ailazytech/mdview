@@ -108,7 +108,8 @@ export component AppWindow inherits Window {
     in property <string> diff-count;
     // 1 同步開關、2 差異開關、3 下一個差異、4 上一個差異、5 開關分割
     callback split-act(int);
-    // 分頁右鍵：0 選單要開了（查檔案還在不在）、1 在右側開啟、2 在右側開原文、3 開啟所在資料夾、4 複製檔案路徑、5 在新視窗開啟
+    // 分頁右鍵：0 選單要開了（查檔案還在不在）、1 在右側開啟、2 在右側開原文、3 開啟所在資料夾、4 複製檔案路徑、5 在新視窗開啟、
+    // 6 關閉、7 關閉其他分頁、8 關閉左邊的分頁、9 關閉右邊的分頁
     callback tab-act(int, int);
     in property <bool> menu-tab-exists;
     // 分頁拖曳：(第幾個, 滑鼠 x, y, 橫向拖了多遠, 0 拖著／1 放開／2 取消)；下面幾個是拖到一半的樣子，Rust 決定
@@ -119,6 +120,7 @@ export component AppWindow inherits Window {
     in-out property <bool> drag-out;
     in-out property <string> drag-hint;
     out property <length> tab-step <=> title.tab-step;
+    out property <length> tab-offset <=> title.tab-offset;
     // 別的視窗拖東西停在這個視窗的分頁列上：會插在第幾個
     in property <int> drop-at: -1;
     // 第一個參數是欄：0 左、1 右
@@ -162,7 +164,17 @@ export component AppWindow inherits Window {
     in property <string> count-labels;
     in property <string> count-values;
     property <string> hover-dir;
-    property <string> hover-file;
+    out property <string> hover-file;
+    // 滑過分頁停一下，在下面浮出完整的檔名
+    property <int> hover-tab: -1;
+    property <length> hover-x;
+    property <bool> hover-ready;
+    out property <bool> tab-tip: root.hover-ready && root.hover-file != "" && !root.menu-open && root.drag-tab < 0;
+    // 分頁列整個換掉：原本滑過的那個可能不在了
+    public function hover-reset() { root.hover-tab = -1; root.hover-dir = ""; root.hover-file = ""; root.hover-ready = false; }
+    Timer { interval: 400ms; running: root.hover-file != "" && !root.hover-ready; triggered => { root.hover-ready = true; } }
+    // 離開一下下還算：滑到隔壁分頁時直接換成它的，不用再等
+    Timer { interval: 200ms; running: root.hover-file == "" && root.hover-ready; triggered => { root.hover-ready = false; } }
     in-out property <bool> settings-open: false;
     // Aa 面板的「啟動」區塊
     in property <bool> is-windows;
@@ -257,7 +269,11 @@ export component AppWindow inherits Window {
           minimize => { root.window-minimize(); }
           toggle-maximize => { root.window-toggle-maximize(); }
           close-window => { root.window-close(); }
-          hovered(dir, file) => { root.hover-dir = dir; root.hover-file = file; }
+          hovered(i, on, x) => {
+            // 從一個分頁滑到隔壁：先進後出，出的那個不能把新的清掉
+            if (on) { root.hover-tab = i; root.hover-x = x; root.hover-dir = root.tabs[i].dir; root.hover-file = root.tabs[i].title; }
+            else if (root.hover-tab == i) { root.hover-tab = -1; root.hover-dir = ""; root.hover-file = ""; }
+          }
         }
         area := Rectangle {
           vertical-stretch: 1; clip: true;
@@ -325,6 +341,13 @@ export component AppWindow inherits Window {
           Text { text: root.count-values; color: Theme.fg; font-size: 12px; horizontal-alignment: TextHorizontalAlignment.right; }
         }
       }
+      if root.tab-tip: Rectangle {
+        x: max(4px, min(root.hover-x, root.width - self.width - 4px)); y: 38px;
+        width: min(tip.preferred-width + 20px, root.width - 8px); height: tip.preferred-height + 12px;
+        background: Theme.card; border-width: 1px; border-color: Theme.border; border-radius: 6px;
+        drop-shadow-blur: 14px; drop-shadow-offset-y: 4px; drop-shadow-color: #00000026;
+        tip := Text { x: 10px; y: 6px; width: parent.width - 20px; text: root.hover-file; color: Theme.fg; font-size: 13px; wrap: word-wrap; }
+      }
       // 面板開著時點外面就關（標題列的按鈕照常能按）
       if root.settings-open: TouchArea { y: 36px; height: parent.height - 36px; clicked => { root.settings-open = false; } }
       if root.settings-open: SettingsPanel {
@@ -375,12 +398,20 @@ export component AppWindow inherits Window {
           { label: @tr("在新視窗開啟"), op: 5, off: root.tabs.length < 2 },
           { label: @tr("開啟所在資料夾"), op: 3, divider: true, off: !root.menu-tab-exists },
           { label: @tr("複製檔案路徑"), op: 4, off: !root.menu-tab-exists },
+          { label: @tr("關閉"), shortcut: "Ctrl+W", op: 6, divider: true },
+          { label: @tr("關閉其他分頁"), op: 7, off: root.tabs.length < 2 },
+          { label: @tr("關閉左邊的分頁"), op: 8, off: root.menu-tab == 0 },
+          { label: @tr("關閉右邊的分頁"), op: 9, off: root.menu-tab >= root.tabs.length - 1 },
         ] : [
           { label: @tr("在右側開啟"), shortcut: "Ctrl+\\", op: 1 },
           { label: @tr("在右側開原文"), op: 2 },
           { label: @tr("在新視窗開啟"), op: 5, off: root.tabs.length < 2 },
           { label: @tr("開啟所在資料夾"), op: 3, divider: true, off: !root.menu-tab-exists },
           { label: @tr("複製檔案路徑"), op: 4, off: !root.menu-tab-exists },
+          { label: @tr("關閉"), shortcut: "Ctrl+W", op: 6, divider: true },
+          { label: @tr("關閉其他分頁"), op: 7, off: root.tabs.length < 2 },
+          { label: @tr("關閉左邊的分頁"), op: 8, off: root.menu-tab == 0 },
+          { label: @tr("關閉右邊的分頁"), op: 9, off: root.menu-tab >= root.tabs.length - 1 },
         ];
         picked(op) => { root.menu-open = false; root.tab-act(root.menu-tab, op); }
       }

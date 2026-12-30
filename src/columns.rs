@@ -262,6 +262,10 @@ impl Ctl {
             3 if path.is_file() => crate::app::reveal_in_folder(&path),
             // 等選單自己的事件處理完再開視窗
             5 => { let id = self.id; slint::Timer::single_shot(Duration::ZERO, move || { if let Some(c) = crate::windows::get(id) { crate::windows::move_to_new(&c, tab, None); } }); }
+            6 => self.close(tab as i32),
+            7 => self.close_where(tab, |i| i != tab),
+            8 => self.close_where(tab, |i| i < tab),
+            9 => self.close_where(tab, |i| i > tab),
             4 if path.is_file() => {
                 self.copy_text(path.display().to_string(), crate::i18n::Key::PathCopied);
             }

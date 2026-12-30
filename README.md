@@ -102,7 +102,7 @@ If you added it to "Open with", run `mdview.exe --unregister` once. Quit the app
 | ↑ ↓ PageUp PageDown Space Home End | Scroll |
 | Ctrl+Q | Quit completely (all windows and the tray icon) |
 
-Right-click a tab for **Open to the side**, **Open source to the side**, **Open in new window**, **Open containing folder** and **Copy file path**.
+Right-click a tab for **Open to the side**, **Open source to the side**, **Open in new window**, **Open containing folder**, **Copy file path**, **Close**, **Close other tabs** and **Close tabs to the left / right**. When tabs don't fit, scroll the tab bar with the mouse wheel; hover a tab for its full name.
 
 ## Command line
 

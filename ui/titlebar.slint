@@ -27,7 +27,9 @@ component TabItem inherits Rectangle {
     in property <bool> current;
     callback clicked();
     callback close();
-    callback hovered(string, string);
+    callback hovered(bool);
+    // 滾輪：分頁太多放不下時左右捲
+    callback wheel(length);
     callback menu(length, length);
     // 只有一個分頁：拖它就是拖整個視窗
     in property <bool> alone;
@@ -45,7 +47,8 @@ component TabItem inherits Rectangle {
     property <length> at-y;
     // 滑在 × 上時分頁本身的感應區收不到 hover，要兩個一起算
     property <bool> over: touch.has-hover || x-area.has-hover;
-    property <bool> show-close: (root.over || root.current) && root.width >= 56px;
+    // 分頁窄的時候把位置讓給標題：滑過去才有 ×
+    property <bool> show-close: root.over || (root.current && root.width >= 112px);
     height: 28px;
     border-radius: 6px;
     background: root.current ? Theme.card : root.floating || root.over ? Theme.accent : transparent;
@@ -53,7 +56,7 @@ component TabItem inherits Rectangle {
     border-width: root.current || root.floating ? 1px : 0px;
     border-color: Theme.border;
     clip: true;
-    changed over => { root.hovered(self.over ? root.tab.dir : "", self.over ? root.tab.title : ""); }
+    changed over => { root.hovered(self.over); }
     touch := TouchArea {
         mouse-cursor: !root.lifted ? MouseCursor.default : root.outside ? MouseCursor.move : MouseCursor.grabbing;
         pointer-event(e) => {
@@ -76,6 +79,7 @@ component TabItem inherits Rectangle {
             }
             if (root.dragging && !root.alone) { root.drag(root.at-x, root.at-y, root.at-x - root.from-x, 0); }
         }
+        scroll-event(e) => { root.wheel(abs(e.delta-y / 1px) >= abs(e.delta-x / 1px) ? e.delta-y : e.delta-x); accept }
         // 拖過再放開不算點
         clicked => { if (!root.dragging) { root.clicked(); } }
     }
@@ -84,12 +88,12 @@ component TabItem inherits Rectangle {
     if root.tab.shown >= 2: Rectangle { x: parent.width - 5px; y: 6px; width: 3px; height: parent.height - 12px; border-radius: 1.5px; background: Theme.primary; }
     Image {
         x: 8px; y: (parent.height - self.height) / 2; width: 14px; height: 14px;
-        visible: root.width >= 80px;
+        visible: root.width >= 112px;
         source: root.tab.json ? @image-url("icons/braces.svg") : @image-url("icons/file-text.svg"); colorize: root.current ? Theme.primary : Theme.muted-fg;
     }
     Text {
-        x: root.width >= 80px ? 28px : 8px;
-        width: max(0px, root.width - self.x - (root.show-close ? 28px : 8px));
+        x: root.width >= 112px ? 28px : 8px;
+        width: max(0px, root.width - self.x - (root.show-close ? 26px : 8px));
         height: parent.height;
         text: root.tab.title; color: root.current ? Theme.fg : Theme.muted-fg; font-size: 13px;
         overflow: elide; vertical-alignment: center;
@@ -104,7 +108,15 @@ component TabItem inherits Rectangle {
         x: root.width - 24px; y: (parent.height - 20px) / 2; width: 20px; height: 20px; border-radius: 4px;
         background: x-area.pressed ? Theme.pressed : x-area.has-hover ? Theme.fg.with-alpha(0.1) : transparent;
         Image { x: 3px; y: 3px; width: 14px; height: 14px; source: @image-url("icons/x.svg"); colorize: Theme.muted-fg; }
-        x-area := TouchArea { clicked => { root.close(); } }
+        x-area := TouchArea {
+            clicked => { root.close(); }
+            // 窄分頁上 × 佔了一大塊：在它上面按右鍵、中鍵也跟按分頁一樣
+            pointer-event(e) => {
+                if (e.kind == PointerEventKind.down && e.button == PointerEventButton.middle) { root.close(); }
+                if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) { root.menu(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y); }
+            }
+            scroll-event(e) => { root.wheel(e.delta-y); accept }
+        }
     }
 }
 
@@ -131,7 +143,8 @@ export component TitleBar inherits Rectangle {
     callback minimize();
     callback toggle-maximize();
     callback close-window();
-    callback hovered(string, string);
+    // 滑過第幾個分頁（true 進、false 出）、那個分頁的左緣
+    callback hovered(int, bool, length);
     // 分頁拖曳（見 AppWindow.tab-drag）
     in property <int> drag-tab: -1;
     in property <length> drag-dx;
@@ -145,9 +158,21 @@ export component TitleBar inherits Rectangle {
     property <length> diff-w: root.split && root.can-diff ? (root.diff-on ? 176px : 70px) : 0px;
     property <length> extra: root.split ? 32px + root.diff-w : 0px;
     property <length> room: max(0px, root.width - 36px - 206px - 32px - 48px - root.extra);
-    property <length> tab-w: min(200px, max(28px, root.room / max(1, root.tabs.length) - 4px));
-    property <length> tabs-end: 36px + min(root.room, root.tabs.length * (root.tab-w + 4px));
+    // 最窄 88：滑過去多了 ×，標題也看得到三個中文字加「…」。再多就不縮了，整排左右捲（滾輪；目前的分頁自動捲進來）
+    property <length> tab-w: min(200px, max(88px, root.room / max(1, root.tabs.length) - 4px));
+    property <length> tabs-end: 36px + min(root.room, root.tabs.length * root.tab-step);
     out property <length> tab-step: root.tab-w + 4px;
+    property <length> overflow: max(0px, root.tabs.length * root.tab-step - (root.tabs-end - 36px));
+    property <length> scrolled;
+    // 整排往左捲了多少
+    out property <length> tab-offset: clamp(root.scrolled, 0px, root.overflow);
+    function reveal() {
+        if (root.active < 0) { return; }
+        root.scrolled = clamp(root.tab-offset, (root.active + 1) * root.tab-step - (root.tabs-end - 36px), root.active * root.tab-step);
+    }
+    changed active => { root.reveal(); }
+    changed room => { root.reveal(); }
+    changed overflow => { root.reveal(); }
 
     height: 36px;
     background: Theme.muted;
@@ -170,9 +195,9 @@ export component TitleBar inherits Rectangle {
         x: 36px; width: root.tabs-end - 36px; clip: true;
         for tab[i] in root.tabs: TabItem {
             // 其他分頁讓出拖著的那個要去的位置
-            x: root.drag-tab >= 0 && i > root.drag-tab && i <= root.drag-to ? (i - 1) * root.tab-step
+            x: (root.drag-tab >= 0 && i > root.drag-tab && i <= root.drag-to ? (i - 1) * root.tab-step
                : root.drag-tab >= 0 && i < root.drag-tab && i >= root.drag-to ? (i + 1) * root.tab-step
-               : i * root.tab-step;
+               : i * root.tab-step) - root.tab-offset;
             y: 4px; width: root.tab-w;
             alone: root.tabs.length < 2; lifted: i == root.drag-tab; outside: root.drag-out;
             drag(x, y, dx, phase) => { root.tab-drag(i, x, y, dx, phase); }
@@ -180,22 +205,26 @@ export component TitleBar inherits Rectangle {
             tab: tab; current: i == root.active;
             clicked => { root.switch-tab(i); }
             close => { root.close-tab(i); }
-            hovered(d, f) => { root.hovered(d, f); }
+            hovered(on) => { root.hovered(i, on, 36px + self.x); }
+            wheel(d) => { if (root.drag-tab < 0) { root.scrolled = clamp(root.tab-offset - d, 0px, root.overflow); } }
             menu(x, y) => { root.tab-menu(i, x, y); }
         }
         // 拖著的分身：分頁列裡跟著滑鼠（出不了分頁區）；拖出去了就留在原位、半透明
         if root.drag-tab >= 0 && root.drag-tab < root.tabs.length: TabItem {
-            x: root.drag-out ? root.drag-tab * root.tab-step : clamp(root.drag-tab * root.tab-step + root.drag-dx, 0px, (root.tabs.length - 1) * root.tab-step);
+            x: (root.drag-out ? root.drag-tab * root.tab-step : clamp(root.drag-tab * root.tab-step + root.drag-dx, 0px, (root.tabs.length - 1) * root.tab-step)) - root.tab-offset;
             y: 4px; width: root.tab-w;
             tab: root.tabs[root.drag-tab]; current: root.drag-tab == root.active;
             floating: true; outside: root.drag-out;
         }
+        // 那一邊還有分頁：邊緣淡出
+        if root.tab-offset > 0px: Rectangle { x: 0px; width: 20px; height: 35px; background: @linear-gradient(90deg, Theme.muted 0%, Theme.muted.with-alpha(0) 100%); }
+        if root.tab-offset < root.overflow: Rectangle { x: parent.width - 20px; width: 20px; height: 35px; background: @linear-gradient(90deg, Theme.muted.with-alpha(0) 0%, Theme.muted 100%); }
     }
     IconButton { x: root.tabs-end; y: 4px; icon: @image-url("icons/plus.svg"); clicked => { root.open-files(); } }
     // 插入位置的標示：整條分頁列淡淡上色，要插入的縫裡一條粗線
     if root.drop-at >= 0: Rectangle { height: parent.height - 1px; background: Theme.primary.with-alpha(0.12); }
     if root.drop-at >= 0: Rectangle {
-        x: min(36px + root.drop-at * root.tab-step, root.tabs-end) - 4px; y: 2px; width: 4px; height: parent.height - 4px; border-radius: 2px; background: Theme.primary;
+        x: clamp(36px + root.drop-at * root.tab-step - root.tab-offset, 36px, root.tabs-end) - 4px; y: 2px; width: 4px; height: parent.height - 4px; border-radius: 2px; background: Theme.primary;
     }
 
     if root.split: IconButton { x: root.width - 238px - root.diff-w; y: 4px; icon: @image-url("icons/link.svg"); active: root.sync-on; clicked => { root.split-act(1); } }

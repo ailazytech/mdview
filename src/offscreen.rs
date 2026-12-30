@@ -505,6 +505,7 @@ mod tests {
         language_events(&mut hn, &dir);
         window_events(&mut hn, &dir);
         drag_back_events(&mut hn, &dir);
+        tab_bar_events(&mut hn, &dir);
         takeover_events(&mut hn, &dir);
     }
 
@@ -554,6 +555,84 @@ mod tests {
         let at = c.st.borrow().active;
         at.map(|i| names(c)[i].clone()).unwrap_or_default()
     }
+    /// 分頁很多：縮到一個下限就改成捲動、滑過顯示完整檔名、一次關掉其他／左邊／右邊
+    fn tab_bar_events(hn: &mut Harness, dir: &std::path::Path) {
+        let ctl = crate::windows::recent().unwrap();
+        hn.focus(&ctl);
+        close_all(hn);
+        let files: Vec<_> = (0..20).map(|i| { let p = dir.join(format!("第{i}份很長的檔名.md")); std::fs::write(&p, format!("# {i}\n")).unwrap(); p }).collect();
+        let name = |i: usize| format!("第{i}份很長的檔名.md");
+        hn.ctl.open_paths(files.clone());
+        hn.wait(300);
+        assert_eq!(hn.ui.get_tab_step(), 92.0, "不會再縮");
+        let step = 92.0;
+        let room = 800.0 - 36.0 - 206.0 - 32.0 - 48.0;
+        assert_eq!(hn.ui.get_active(), 19);
+        assert!((hn.ui.get_tab_offset() - (20.0 * step - room)).abs() < 1.0, "最後一個捲進來：{}", hn.ui.get_tab_offset());
+        // 滾輪捲回最左邊，點到的是看到的那個
+        hn.scroll(200.0, 18.0, 5000.0);
+        assert_eq!(hn.ui.get_tab_offset(), 0.0);
+        hn.scroll(200.0, 18.0, -step);
+        assert_eq!(hn.ui.get_tab_offset(), step);
+        hn.click(36.0 + step + 20.0, 18.0);
+        hn.wait(100);
+        assert_eq!(hn.ui.get_active(), 2);
+        // 滑過停一下：完整檔名；滑到隔壁直接換；離開就收掉
+        hn.hover(36.0 + 20.0, 18.0);
+        assert!(!hn.ui.get_tab_tip());
+        hn.wait(600);
+        assert!(hn.ui.get_tab_tip());
+        assert_eq!(hn.ui.get_hover_file(), name(1).as_str());
+        for i in [2, 3, 2, 1] {
+            hn.hover(36.0 + (i - 1) as f32 * step + 20.0, 18.0);
+            hn.wait(50);
+            assert_eq!((hn.ui.get_hover_file().as_str(), hn.ui.get_tab_tip()), (name(i).as_str(), true));
+        }
+        hn.hover(300.0, 300.0);
+        hn.wait(50);
+        assert!(!hn.ui.get_tab_tip() && hn.ui.get_hover_file().is_empty());
+
+        // 左邊、右邊：目前的分頁還在就不動；全部救得回來
+        hn.ctl.tab_act(1, 8);
+        hn.wait(100);
+        assert_eq!((names(&hn.ctl).len(), shown(&hn.ctl)), (19, name(2)));
+        hn.ctl.tab_act(5, 9);
+        hn.wait(100);
+        assert_eq!((names(&hn.ctl), shown(&hn.ctl)), ((1..=6).map(name).collect(), name(2)));
+        assert!(hn.ui.get_tab_offset() <= 6.0 * step - room + 1.0, "不會停在空白的地方：{}", hn.ui.get_tab_offset());
+        for _ in 0..13 { hn.ctl.reopen(); }
+        assert_eq!(names(&hn.ctl), (1..20).map(name).collect::<Vec<_>>(), "照原本的順序回來");
+        // 目前的分頁在要關的那邊：換到點的那個
+        hn.ctl.tab_act(3, 9);
+        hn.wait(100);
+        assert_eq!((names(&hn.ctl), shown(&hn.ctl)), ((1..=4).map(name).collect(), name(4)));
+        // 左右分割：一欄的分頁要關、另一欄留著
+        hn.ctl.switch(0);
+        hn.ctl.open_split(Some(2), crate::columns::RIGHT);
+        hn.wait(100);
+        assert_eq!(shown(&hn.ctl), name(3));
+        hn.ctl.tab_act(1, 9);
+        hn.wait(100);
+        assert_eq!((names(&hn.ctl), shown(&hn.ctl), hn.ui.get_split()), (vec![name(1), name(2)], name(1), false));
+        // 兩欄都留著就不收
+        hn.ctl.reopen();
+        hn.ctl.switch(1);
+        hn.ctl.open_split(Some(2), crate::columns::RIGHT);
+        hn.ctl.tab_act(1, 8);
+        hn.wait(100);
+        assert_eq!((names(&hn.ctl), hn.ui.get_split()), (vec![name(2), name(3)], true));
+        // 從選單點「關閉其他分頁」
+        // 按在 × 上也開得出來（窄分頁上它佔了一大塊）
+        hn.hover(36.0 + 20.0, 18.0);
+        hn.press_button(36.0 + 200.0 - 14.0, 18.0, slint::platform::PointerEventButton::Right);
+        hn.wait(50);
+        assert!(hn.ui.get_menu_open());
+        // 選單：4 內距、五項加一條線（9）、再一條線和「關閉」
+        hn.click(36.0 + 200.0 + 40.0, 18.0 + 4.0 + 5.0 * 28.0 + 9.0 + 9.0 + 28.0 + 14.0);
+        hn.wait(100);
+        assert_eq!((names(&hn.ctl), hn.ui.get_split(), hn.ui.get_menu_open()), (vec![name(2)], false, false));
+    }
+
     /// 分頁列上第 `i` 個分頁的左半部（避開 ×）
     fn tab_x(hn: &Harness, i: usize) -> f32 { 36.0 + i as f32 * hn.ui.get_tab_step() + 40.0 }
 

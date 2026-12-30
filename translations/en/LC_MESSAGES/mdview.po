@@ -46,6 +46,18 @@ msgstr "Open containing folder"
 msgid "複製檔案路徑"
 msgstr "Copy file path"
 
+msgid "關閉"
+msgstr "Close"
+
+msgid "關閉其他分頁"
+msgstr "Close other tabs"
+
+msgid "關閉左邊的分頁"
+msgstr "Close tabs to the left"
+
+msgid "關閉右邊的分頁"
+msgstr "Close tabs to the right"
+
 msgid "全部展開"
 msgstr "Expand all"
 

@@ -6,6 +6,28 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-30
+
+### Added
+
+- Right-click a tab → **Close**, **Close other tabs**, **Close tabs to the left**, **Close tabs to the right**. Ctrl+Shift+T brings them back one by one in their original order, and up to 100 closed tabs are remembered (was 20).
+- Hover a tab to see its full file name.
+
+### Changed
+
+- Tabs no longer shrink until only "…" is left: each keeps room for at least three CJK characters. When they don't fit, the tab bar scrolls with the mouse wheel and the current tab is always brought into view.
+- On narrow tabs the × appears on hover, so the title gets the space. Right- and middle-clicking the × now work like on the tab itself.
+
+### 新增
+
+- 分頁右鍵選單加上「關閉」「關閉其他分頁」「關閉左邊的分頁」「關閉右邊的分頁」。Ctrl+Shift+T 可以照原本的順序一個一個開回來，記得的數量從 20 個加到 100 個。
+- 滑過分頁會顯示完整檔名。
+
+### 變更
+
+- 分頁不會再縮到只剩「…」：至少看得到三個中文字。放不下時分頁列可以用滑鼠滾輪左右捲，目前的分頁會自動捲進畫面。
+- 窄的分頁滑過去才顯示 ×，位置讓給標題。在 × 上按右鍵、中鍵也跟按分頁一樣。
+
 ## [1.2.0] - 2026-12-07
 
 ### Added
@@ -102,7 +124,8 @@ First stable version. · 第一個正式版。
 - 開得快：常駐系統匣、小小的 `mdview-open.exe` 轉交程式、先畫第一屏。
 - 介面有繁體中文、英文、日文、韓文。
 
-[Unreleased]: https://github.com/ailazytech/mdview/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/ailazytech/mdview/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/ailazytech/mdview/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/ailazytech/mdview/compare/v1.1.1...v1.2.0
 [1.1.1]: https://github.com/ailazytech/mdview/releases/tag/v1.1.1
 [1.1.0]: https://github.com/ailazytech/mdview/blob/main/CHANGELOG.md#110---2026-12-04
